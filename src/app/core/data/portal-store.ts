@@ -147,7 +147,7 @@ export class PortalStore {
 
   private pullRemotePortal(key: string): void {
     const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || key === SAMPLE_WORKSPACE) return;
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
     this.http.get<PortalData>(`${environment.apiBaseUrl}/diet/portal/workspace`).subscribe({
       next: (remote) => {
         if (!remote || this.loadedWorkspace !== key) return;
@@ -167,7 +167,7 @@ export class PortalStore {
 
   private pushRemotePortal(key: string, data: PortalData): void {
     const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || key === SAMPLE_WORKSPACE) return;
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
     this.http.put(`${environment.apiBaseUrl}/diet/portal/workspace`, data).subscribe({
       error: () => {
         // Local storage already saved

@@ -187,6 +187,20 @@ export class AuthStore {
       }
       ({ clientId, workspace } = found);
     }
+    if (!demo) {
+      // Real client account: the records come from MainAPI, scoped to the token's client.
+      this.persist({ name: name || email.split('@')[0], email, demo: false, sample: false, role: 'member', clientId });
+      const sync = await this.portalSync();
+      if (!(await sync.ensureLoaded())) {
+        this.logout();
+        throw new PortalAccessError(
+          'Danışan portalı erişiminiz kapalı ya da sunucuya ulaşılamadı. Diyetisyeninizle iletişime geçin.',
+        );
+      }
+      const client = diet.clients()[0];
+      if (!name && client) this.persist({ ...this.session()!, name: `${client.firstName} ${client.lastName}` });
+      return;
+    }
     const sample = workspace === SAMPLE_WORKSPACE && demo;
     diet.useWorkspace(workspace);
     portal.useWorkspace(workspace);
@@ -449,6 +463,11 @@ export class AuthStore {
     } catch {
       return [...DEFAULT_STAFF_SEED];
     }
+  }
+
+  private async portalSync() {
+    const { PortalSync } = await import('../data/portal-sync');
+    return this.injector.get(PortalSync);
   }
 
   /** Loaded on demand so the data stores and demo seed stay out of the login bundle. */

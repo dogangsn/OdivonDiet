@@ -2,14 +2,19 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router, Routes } from '@angular/router';
 import { AuthStore } from '../../core/auth/auth-store';
 import { PortalStore } from '../../core/data/portal-store';
+import { PortalSync } from '../../core/data/portal-sync';
 
 /** Signs the member out if the dietitian closed their portal access meanwhile. */
-const portalAccessGuard: CanActivateFn = () => {
+const portalAccessGuard: CanActivateFn = async () => {
   const auth = inject(AuthStore);
+  const portal = inject(PortalStore);
+  const sync = inject(PortalSync);
+  const router = inject(Router);
   const clientId = auth.session()?.clientId;
-  if (clientId && inject(PortalStore).canUsePortal(clientId)) return true;
+  const allowed = sync.live() ? await sync.ensureLoaded() : !!clientId && portal.canUsePortal(clientId);
+  if (allowed) return true;
   auth.logout();
-  return inject(Router).createUrlTree(['/portal/login']);
+  return router.createUrlTree(['/portal/login']);
 };
 
 export const PORTAL_ROUTES: Routes = [

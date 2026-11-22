@@ -12,6 +12,11 @@ export function isSampleSession(session: AppSession | null): boolean {
   return session.demo && (session.email === 'demo@odivon.com' || session.role === 'member');
 }
 
+/** Local cache of a real client's portal data (filled from MainAPI by `PortalSync`). */
+export function memberWorkspaceKey(clientId: string): string {
+  return `member-${clientId}`;
+}
+
 /**
  * Which workspace a session works in. A dietitian owns the workspace named after their
  * e-mail; a member works in their dietitian's workspace. With no session (login page,
@@ -19,6 +24,8 @@ export function isSampleSession(session: AppSession | null): boolean {
  */
 export function workspaceKeyFor(session: AppSession | null): string {
   if (!session || isSampleSession(session)) return SAMPLE_WORKSPACE;
+  // A real (Firebase) client reads MainAPI; the key only names their private offline cache.
+  if (session.role === 'member' && !session.demo && session.clientId) return memberWorkspaceKey(session.clientId);
   if (session.role === 'member') return session.workspace ?? SAMPLE_WORKSPACE;
   return session.email.trim().toLocaleLowerCase('tr');
 }

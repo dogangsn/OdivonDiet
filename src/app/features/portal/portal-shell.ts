@@ -146,7 +146,7 @@ const NAV_GROUPS: readonly PortalNavGroup[] = [
             <strong class="text-sm font-extrabold">{{ product.name }}</strong>
           </a>
           <p class="hidden text-sm text-slate-500 lg:block">
-            Diyetisyeniniz: <strong class="text-slate-800 dark:text-slate-200">{{ dietitianName }}</strong>
+            Diyetisyeniniz: <strong class="text-slate-800 dark:text-slate-200">{{ dietitianName() }}</strong>
           </p>
           <div class="ms-auto flex items-center gap-1">
             <a routerLink="/portal/requests" class="odv-icon-btn lg:hidden" aria-label="Taleplerim">
@@ -214,10 +214,12 @@ export class PortalShell {
   readonly tabs = NAV.filter((n) => n.tab);
   readonly collapsedGroups = signal<string[]>([]);
   /** Single-practice for now; MainAPI's `/portal/me` will return the assigned dietitian. */
-  readonly dietitianName = 'Dyt. Deniz Arslan';
   readonly auth = inject(AuthStore);
   readonly theme = inject(ThemeStore);
   private readonly member = inject(MemberPortal);
+  readonly dietitianName = computed(() =>
+    this.member.live() ? (this.member.dietitianName() ?? 'Diyetisyeniniz') : 'Dyt. Deniz Arslan',
+  );
   private readonly router = inject(Router);
 
   private readonly badges = computed<Record<string, number>>(() => ({

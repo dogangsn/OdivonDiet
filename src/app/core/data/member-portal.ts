@@ -3,8 +3,10 @@ import { isoDate } from '../../domain/diet-calc';
 import { Consultation, ConsultationChannel, MealPlan } from '../../domain/diet.models';
 import { RequestType } from '../../domain/portal.models';
 import { AuthStore } from '../auth/auth-store';
+import { Notify } from '../notify/notify';
 import { DietStore } from './diet-store';
 import { PortalStore } from './portal-store';
+import { PortalSync } from './portal-sync';
 
 /** What a member sees of a consultation: the dietitian's private notes are left out. */
 export type MemberConsultation = Omit<Consultation, 'notes'>;
@@ -18,6 +20,12 @@ export class MemberPortal {
   private readonly auth = inject(AuthStore);
   private readonly diet = inject(DietStore);
   private readonly portal = inject(PortalStore);
+  private readonly sync = inject(PortalSync);
+  private readonly notify = inject(Notify);
+
+  /** Real client account: reads come from MainAPI (via PortalSync), writes go to MainAPI. */
+  readonly live = this.sync.live;
+  readonly dietitianName = this.sync.dietitianName;
 
   readonly clientId = computed(() => {
     const session = this.auth.session();
@@ -85,17 +93,32 @@ export class MemberPortal {
 
   send(body: string, files: readonly File[] = []): void {
     const id = this.requireClient();
+    if (this.live()) {
+      this.warnFiles(files);
+      if (body.trim()) this.run(this.sync.send(body.trim()), 'Mesaj gönderilemedi');
+      return;
+    }
     this.portal.sendMessage(id, 'member', this.diet.clientName(id), body, files);
   }
 
   markRead(): void {
     const id = this.clientId();
-    if (id) this.portal.markRead(id, 'member');
+    if (!id) return;
+    if (this.live()) {
+      if (this.unread() > 0) this.run(this.sync.markRead());
+      return;
+    }
+    this.portal.markRead(id, 'member');
   }
 
   completeTask(taskId: string, note: string, files: readonly File[] = []): void {
     const id = this.requireClient();
     if (this.portal.task(taskId)?.clientId !== id) throw new Error('Bu görev size ait değil.');
+    if (this.live()) {
+      this.warnFiles(files);
+      this.run(this.sync.completeTask(taskId, note), 'Görev kaydedilemedi');
+      return;
+    }
     this.portal.completeTask(taskId, note, files);
   }
 
@@ -111,6 +134,19 @@ export class MemberPortal {
     },
   ) {
     const clientId = this.requireClient();
+    if (this.live()) {
+      this.warnFiles(files);
+      this.run(
+        this.sync.createRequest({
+          type,
+          subject,
+          detail,
+          ...(type === 'appointment' && appointmentSlot ? appointmentSlot : {}),
+        }),
+        'Talep gönderilemedi',
+      );
+      return null;
+    }
     return this.portal.createRequest(
       {
         clientId,
@@ -159,6 +195,10 @@ export class MemberPortal {
 
   logWeight(weightKg: number, note: string): void {
     const clientId = this.requireClient();
+    if (this.live()) {
+      this.run(this.sync.logWeight(weightKg, note.trim()), 'Ölçüm kaydedilemedi');
+      return;
+    }
     this.diet.addMeasurement({
       clientId,
       date: isoDate(new Date()),
@@ -172,7 +212,24 @@ export class MemberPortal {
   }
 
   giveConsent(): void {
-    this.diet.recordConsent(this.requireClient());
+    const clientId = this.requireClient();
+    if (this.live()) {
+      this.run(this.sync.giveConsent(), 'Onay kaydedilemedi');
+      return;
+    }
+    this.diet.recordConsent(clientId);
+  }
+
+  /** Attachments need file storage on MainAPI, which is not available yet. */
+  private warnFiles(files: readonly File[]): void {
+    if (files.length)
+      this.notify.warning('Dosya ekleri henüz desteklenmiyor', 'Metniniz gönderildi; dosyaları şimdilik diyetisyeninize başka yolla iletin.');
+  }
+
+  private run(task: Promise<unknown>, failure?: string): void {
+    task.catch((error: unknown) => {
+      if (failure) this.notify.error(failure, error instanceof Error ? error.message : undefined);
+    });
   }
 
   private requireClient(): string {

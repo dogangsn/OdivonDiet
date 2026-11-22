@@ -182,7 +182,7 @@ export class DietStore {
 
   private pullRemoteWorkspace(key: string): void {
     const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || key === SAMPLE_WORKSPACE) return;
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
     this.syncStatus.set('syncing');
     this.http.get<DietData>(`${environment.apiBaseUrl}/diet/workspace`).subscribe({
       next: (remote) => {
@@ -204,7 +204,7 @@ export class DietStore {
 
   private pushRemoteWorkspace(key: string, data: DietData): void {
     const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || key === SAMPLE_WORKSPACE) return;
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
     this.syncStatus.set('syncing');
     this.http.put(`${environment.apiBaseUrl}/diet/workspace`, data).subscribe({
       next: () => this.syncStatus.set('synced'),
