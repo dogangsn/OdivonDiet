@@ -190,6 +190,15 @@ interface DayGroup {
           </div>
         </div>
       }
+
+      @if (activeTyper(); as typer) {
+        <div class="flex items-center gap-2 px-1 pt-1 text-xs font-semibold text-violet-600 dark:text-violet-300" aria-live="polite">
+          <span class="inline-flex items-center gap-1 rounded-2xl bg-violet-50 px-3 py-1.5 dark:bg-violet-950/60">
+            <span class="size-1.5 animate-ping rounded-full bg-violet-500"></span>
+            <span>{{ typer.authorName }} yazıyor…</span>
+          </span>
+        </div>
+      }
     </div>
 
     @if (blocked()) {
@@ -225,7 +234,7 @@ interface DayGroup {
           rows="1"
           placeholder="Mesaj yazın… (Enter gönderir, Shift+Enter yeni satır)"
           [value]="draft()"
-          (input)="draft.set($any($event.target).value)"
+          (input)="onDraftInput($any($event.target).value)"
           (keydown.enter)="onEnter($event)"
         ></textarea>
         <button type="submit" class="odv-btn-primary !size-11 !p-0" aria-label="Gönder" [disabled]="!canSend()">
@@ -261,6 +270,10 @@ export class ChatThread {
 
   readonly messages = computed(() =>
     this.viewer() === 'member' ? this.member.messages() : this.portal.messagesFor(this.clientId()),
+  );
+
+  readonly activeTyper = computed(() =>
+    this.portal.realtime.typerFor(this.clientId(), this.viewer()),
   );
 
   readonly groups = computed<DayGroup[]>(() => {
@@ -316,6 +329,16 @@ export class ChatThread {
 
   statusTone(status: keyof typeof REQUEST_STATUS_TONES): string {
     return toneClass(REQUEST_STATUS_TONES[status]);
+  }
+
+  onDraftInput(value: string): void {
+    this.draft.set(value);
+    if (!value.trim()) return;
+    const authorName =
+      this.viewer() === 'member'
+        ? (this.member.firstName() || 'Danışan')
+        : (this.auth.session()?.name ?? 'Diyetisyen');
+    this.portal.realtime.notifyTyping(this.clientId(), this.viewer(), authorName);
   }
 
   onEnter(event: Event): void {

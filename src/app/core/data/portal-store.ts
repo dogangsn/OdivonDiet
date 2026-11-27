@@ -2,6 +2,7 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { AuthStore } from '../auth/auth-store';
+import { RealtimePacket, RealtimeSocketService } from '../realtime/realtime-socket.service';
 import { partitionAttachments } from '../../domain/attachment-rules';
 import { isoDate } from '../../domain/diet-calc';
 import { CHANNEL_LABELS, Client, ConsultationChannel } from '../../domain/diet.models';
@@ -91,6 +92,7 @@ export interface NewRequest {
 export class PortalStore {
   private readonly diet = inject(DietStore);
   private readonly auth = inject(AuthStore);
+  readonly realtime = inject(RealtimeSocketService);
   private readonly http = inject(HttpClient, { optional: true });
   private loadedWorkspace: string | null = null;
   private hydratingFromRemote = false;
@@ -102,6 +104,7 @@ export class PortalStore {
 
   constructor() {
     this.useWorkspace(untracked(this.diet.workspace));
+    this.realtime.onPacket((packet) => this.applyRealtimePacket(packet));
     effect(() => {
       const key = this.diet.workspace();
       untracked(() => this.useWorkspace(key));
@@ -128,6 +131,7 @@ export class PortalStore {
   useWorkspace(key: string): void {
     if (key === this.loadedWorkspace) return;
     this.loadedWorkspace = key;
+    this.realtime.setWorkspace(key);
     const data =
       key === SAMPLE_WORKSPACE
         ? createPortalSeed(new Date())
@@ -304,6 +308,7 @@ export class PortalStore {
   markRead(clientId: string, reader: UserRole): void {
     if (this.unreadCount(clientId, reader) === 0) return;
     const now = new Date().toISOString();
+    let publishedMarker: ReadMarker | null = null;
     this.readMarkers.update((list) => {
       const existing = list.find((r) => r.clientId === clientId) ?? {
         clientId,
@@ -314,8 +319,16 @@ export class PortalStore {
         reader === 'dietitian'
           ? { ...existing, dietitianReadAt: now }
           : { ...existing, memberReadAt: now };
+      publishedMarker = updated;
       return [...list.filter((r) => r.clientId !== clientId), updated];
     });
+    if (publishedMarker) {
+      this.realtime.publish({
+        type: 'message:read',
+        workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
+        marker: publishedMarker,
+      });
+    }
   }
 
   sendMessage(
@@ -325,13 +338,34 @@ export class PortalStore {
     body: string,
     files: readonly File[] = [],
   ): Message | null {
-    const text = body.trim();
+    const text = body.trim().slice(0, 4000);
     const attachments = toAttachments(files);
     if (!text && !attachments.length) return null;
     const message = this.push({ clientId, author, authorName, body: text, attachments });
     // Writing in a conversation means you have read it.
     this.markRead(clientId, author);
     return message;
+  }
+
+  /**
+   * Simulates an instant real-time incoming socket reply from the opposite party
+   * (with live typing indicator followed by message push) for testing real-time socket flow.
+   */
+  simulateIncomingRealtimeReply(clientId: string, viewer: UserRole): void {
+    const incomingRole: UserRole = viewer === 'dietitian' ? 'member' : 'dietitian';
+    const incomingName =
+      incomingRole === 'member'
+        ? this.diet.clientName(clientId)
+        : (this.auth.session()?.name ?? 'Dyt. Deniz Arslan');
+    this.realtime.recordIncomingTyping(clientId, incomingRole, incomingName);
+    setTimeout(() => {
+      this.realtime.clearTyping(clientId, incomingRole);
+      const body =
+        incomingRole === 'member'
+          ? 'Merhaba Hocam, öğle öğünümü plana uygun tamamladım ve +500 ml suyumu içtim! 🥗💧'
+          : 'Harika gidiyorsunuz! Akşam öğününde salataya 1 tatlı kaşığı elma sirkesi eklemeyi unutmayın. 💚';
+      this.sendMessage(clientId, incomingRole, incomingName, body);
+    }, 900);
   }
 
   // ---- Tasks ---------------------------------------------------------------------------
@@ -359,6 +393,11 @@ export class PortalStore {
       attachments: [],
     };
     this.tasks.update((list) => [task, ...list]);
+    this.realtime.publish({
+      type: 'task:upsert',
+      workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
+      task,
+    });
     this.push({
       clientId: input.clientId,
       author: 'dietitian',
@@ -380,19 +419,21 @@ export class PortalStore {
     const task = this.task(taskId);
     if (!task || task.status === 'done') return;
     const attachments = toAttachments(files);
+    const completedTask: CareTask = {
+      ...task,
+      status: 'done',
+      completedAt: new Date().toISOString(),
+      completionNote: note.trim(),
+      attachments,
+    };
     this.tasks.update((list) =>
-      list.map((t) =>
-        t.id === taskId
-          ? {
-              ...t,
-              status: 'done',
-              completedAt: new Date().toISOString(),
-              completionNote: note.trim(),
-              attachments,
-            }
-          : t,
-      ),
+      list.map((t) => (t.id === taskId ? completedTask : t)),
     );
+    this.realtime.publish({
+      type: 'task:upsert',
+      workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
+      task: completedTask,
+    });
     const name = this.diet.clientName(task.clientId);
     this.push({
       clientId: task.clientId,
@@ -443,6 +484,11 @@ export class PortalStore {
       attachments: toAttachments(files),
     };
     this.requests.update((list) => [request, ...list]);
+    this.realtime.publish({
+      type: 'request:upsert',
+      workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
+      request,
+    });
     const name = this.diet.clientName(input.clientId);
     this.push({
       clientId: input.clientId,
@@ -471,13 +517,20 @@ export class PortalStore {
     const request = this.request(requestId);
     if (!request) return;
     const text = response.trim();
+    const updatedRequest: MemberRequest = {
+      ...request,
+      status,
+      response: text || request.response,
+      updatedAt: new Date().toISOString(),
+    };
     this.requests.update((list) =>
-      list.map((r) =>
-        r.id === requestId
-          ? { ...r, status, response: text || r.response, updatedAt: new Date().toISOString() }
-          : r,
-      ),
+      list.map((r) => (r.id === requestId ? updatedRequest : r)),
     );
+    this.realtime.publish({
+      type: 'request:upsert',
+      workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
+      request: updatedRequest,
+    });
     this.push({
       clientId: request.clientId,
       author: 'dietitian',
@@ -533,6 +586,14 @@ export class PortalStore {
       notes: request.detail ? `Danışan talebi: ${request.detail}` : '',
       nextAction: request.subject || 'Kontrol seansı',
     });
+    const latestConsultation = this.diet.consultations().at(-1);
+    if (latestConsultation) {
+      this.realtime.publish({
+        type: 'consultation:new',
+        workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
+        consultation: latestConsultation,
+      });
+    }
 
     const formattedDate = dt.toLocaleDateString('tr-TR', {
       day: 'numeric',
@@ -551,7 +612,59 @@ export class PortalStore {
   private push(message: Omit<Message, 'id' | 'at'>): Message {
     const created: Message = { ...message, id: newId('g'), at: new Date().toISOString() };
     this.messages.update((list) => [...list, created]);
+    this.realtime.publish({
+      type: 'message:new',
+      workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
+      message: created,
+    });
     return created;
+  }
+
+  private applyRealtimePacket(packet: RealtimePacket): void {
+    const activeWs = this.loadedWorkspace ?? SAMPLE_WORKSPACE;
+    if ('workspace' in packet && packet.workspace !== activeWs) return;
+
+    this.hydratingFromRemote = true;
+    try {
+      switch (packet.type) {
+        case 'message:new':
+          this.messages.update((list) =>
+            list.some((m) => m.id === packet.message.id) ? list : [...list, packet.message],
+          );
+          break;
+        case 'message:read':
+          this.readMarkers.update((list) => [
+            ...list.filter((r) => r.clientId !== packet.marker.clientId),
+            packet.marker,
+          ]);
+          break;
+        case 'task:upsert':
+          this.tasks.update((list) => {
+            const exists = list.some((t) => t.id === packet.task.id);
+            return exists
+              ? list.map((t) => (t.id === packet.task.id ? packet.task : t))
+              : [packet.task, ...list];
+          });
+          break;
+        case 'request:upsert':
+          this.requests.update((list) => {
+            const exists = list.some((r) => r.id === packet.request.id);
+            return exists
+              ? list.map((r) => (r.id === packet.request.id ? packet.request : r))
+              : [packet.request, ...list];
+          });
+          break;
+        case 'consultation:new':
+          this.diet.consultations.update((list) =>
+            list.some((c) => c.id === packet.consultation.id)
+              ? list
+              : [...list, packet.consultation],
+          );
+          break;
+      }
+    } finally {
+      this.hydratingFromRemote = false;
+    }
   }
 
   private upsertAccess(next: PortalAccess): void {

@@ -17,8 +17,8 @@ import { Attachment } from '../../domain/portal.models';
               [attr.aria-label]="item.name + ' görselini büyüt'"
               (click)="preview.set(item)"
             >
-              @if (item.url) {
-                <img [src]="item.url" [alt]="item.name" class="size-28 object-cover" />
+              @if (safeUrl(item.url); as url) {
+                <img [src]="url" [alt]="item.name" class="size-28 object-cover" />
               } @else {
                 <span class="grid size-28 place-items-center text-slate-400">
                   <span class="material-symbols-rounded !text-3xl" aria-hidden="true">image</span>
@@ -34,8 +34,9 @@ import { Attachment } from '../../domain/portal.models';
         @for (item of files(); track item.id) {
           <li>
             <a
-              [href]="item.url || null"
+              [href]="safeUrl(item.url)"
               [attr.download]="item.name"
+              rel="noopener noreferrer"
               class="flex max-w-72 items-center gap-2.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-start text-slate-700 hover:border-violet-300 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
             >
               <span
@@ -97,4 +98,19 @@ export class AttachmentList {
   readonly files = computed(() => this.attachments().filter((a) => a.kind === 'file'));
   readonly preview = signal<Attachment | null>(null);
   readonly size = formatBytes;
+
+  /** Prevents javascript: or data:text/html XSS URIs in attachment links. */
+  safeUrl(url: string | undefined | null): string | null {
+    if (!url) return null;
+    const trimmed = url.trim();
+    if (
+      trimmed.startsWith('blob:') ||
+      trimmed.startsWith('https://') ||
+      trimmed.startsWith('http://localhost') ||
+      trimmed.startsWith('/')
+    ) {
+      return trimmed;
+    }
+    return null;
+  }
 }

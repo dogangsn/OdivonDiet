@@ -31,8 +31,25 @@ interface Env {
   readonly MAIN_API_WEBHOOK_SECRET?: string;
 }
 
-/** Edge-local cache of verified PayTR callbacks for instant status confirmation. */
+/** Edge-local cache of verified PayTR callbacks for instant status confirmation (bounded to 1000 entries). */
+const MAX_CACHED_ORDERS = 1000;
 const verifiedCallbackOrders = new Map<string, { paid: boolean; verifiedAt: string }>();
+
+/** Per-IP sliding window rate limiter for payment token creation (max 15 requests / 60s). */
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQ = 15;
+const ipRateLimits = new Map<string, { count: number; resetAt: number }>();
+
+function isRateLimited(ip: string, now = Date.now()): boolean {
+  if (ipRateLimits.size > 2000) ipRateLimits.clear();
+  const entry = ipRateLimits.get(ip);
+  if (!entry || now > entry.resetAt) {
+    ipRateLimits.set(ip, { count: 1, resetAt: now + RATE_LIMIT_WINDOW_MS });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > RATE_LIMIT_MAX_REQ;
+}
 
 const SECURITY_HEADERS: Record<string, string> = {
   'strict-transport-security': 'max-age=31536000; includeSubDomains; preload',
@@ -40,6 +57,9 @@ const SECURITY_HEADERS: Record<string, string> = {
   'x-frame-options': 'SAMEORIGIN',
   'referrer-policy': 'strict-origin-when-cross-origin',
   'permissions-policy': 'camera=(self), microphone=(), geolocation=()',
+  'cross-origin-opener-policy': 'same-origin-allow-popups',
+  'content-security-policy':
+    "default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com https://www.google.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com data:; img-src 'self' data: blob: https:; connect-src 'self' wss: ws: https://mainapi.odivon.com https://*.googleapis.com https://*.firebaseio.com; frame-src 'self' https://www.paytr.com https://*.firebaseapp.com; frame-ancestors 'self'; base-uri 'self'; form-action 'self' https://www.paytr.com; object-src 'none'",
 };
 
 function withSecurityHeaders(response: Response): Response {
@@ -52,6 +72,30 @@ function withSecurityHeaders(response: Response): Response {
     statusText: response.statusText,
     headers,
   });
+}
+
+function mainApiBase(env: Env): string {
+  return env.MAIN_API_BASE_URL ?? 'https://mainapi.odivon.com/api/v1';
+}
+
+/** Proxies `/api/billing/*` requests to MainAPI when PayTR is managed centrally on MainAPI. */
+async function proxyBillingToMainApi(request: Request, env: Env, subPath: string): Promise<Response> {
+  const url = new URL(request.url);
+  const targetUrl = `${mainApiBase(env)}/billing${subPath}${url.search}`;
+  const headers = new Headers();
+  headers.set('content-type', request.headers.get('content-type') ?? 'application/json');
+  headers.set('accept', 'application/json');
+  const auth = request.headers.get('authorization');
+  if (auth) headers.set('authorization', auth);
+  const appCheck = request.headers.get('x-firebase-appcheck');
+  if (appCheck) headers.set('x-firebase-appcheck', appCheck);
+
+  const upstream = await fetch(targetUrl, {
+    method: request.method,
+    headers,
+    body: request.method === 'GET' || request.method === 'HEAD' ? undefined : await request.text(),
+  });
+  return withSecurityHeaders(upstream);
 }
 
 function config(env: Env): PaytrConfig | null {
@@ -81,8 +125,16 @@ function clean(value: unknown, max: number): string {
 }
 
 async function createPayment(request: Request, env: Env): Promise<Response> {
+  const clientIp = request.headers.get('cf-connecting-ip') ?? '127.0.0.1';
+  if (isRateLimited(clientIp)) {
+    return json({ error: 'rate_limited', message: 'Çok fazla ödeme isteği gönderildi. Lütfen 1 dakika bekleyin.' }, 429);
+  }
   const cfg = config(env);
-  if (!cfg) return json({ error: 'not_configured' }, 503);
+  if (!cfg) return proxyBillingToMainApi(request, env, '/paytr/payment');
+  const contentLength = Number(request.headers.get('content-length') ?? '0');
+  if (contentLength > 16_384) {
+    return json({ error: 'payload_too_large' }, 413);
+  }
   let body: Record<string, unknown>;
   try {
     body = (await request.json()) as Record<string, unknown>;
@@ -134,9 +186,9 @@ async function createPayment(request: Request, env: Env): Promise<Response> {
   });
 }
 
-async function paymentStatus(url: URL, env: Env): Promise<Response> {
+async function paymentStatus(request: Request, url: URL, env: Env): Promise<Response> {
   const cfg = config(env);
-  if (!cfg) return json({ error: 'not_configured' }, 503);
+  if (!cfg) return proxyBillingToMainApi(request, env, '/paytr/status');
   const oid = url.searchParams.get('oid') ?? '';
   const order = parseOrderId(oid);
   if (!order) return json({ error: 'invalid_order' }, 400);
@@ -196,6 +248,10 @@ async function paymentCallback(request: Request, env: Env): Promise<Response> {
     amountMatches(fields.total_amount, expectedKurus);
 
   if (order) {
+    if (verifiedCallbackOrders.size >= MAX_CACHED_ORDERS) {
+      const oldestKey = verifiedCallbackOrders.keys().next().value;
+      if (oldestKey) verifiedCallbackOrders.delete(oldestKey);
+    }
     verifiedCallbackOrders.set(fields.merchant_oid, {
       paid: isPaid,
       verifiedAt: new Date().toISOString(),
@@ -226,9 +282,100 @@ async function paymentCallback(request: Request, env: Env): Promise<Response> {
   return withSecurityHeaders(new Response('OK'));
 }
 
+/** Edge-local connected WebSocket peers grouped by workspace for real-time message relay. */
+interface PeerSocket {
+  ws: WebSocket;
+  workspace: string;
+  authenticated: boolean;
+}
+const activeSockets = new Set<PeerSocket>();
+
+function isTrustedSocketOrigin(request: Request): boolean {
+  const origin = request.headers.get('origin');
+  if (!origin) return false;
+  const reqOrigin = new URL(request.url).origin;
+  return (
+    origin === reqOrigin ||
+    origin === 'https://diet.odivon.com' ||
+    origin.startsWith('http://localhost:')
+  );
+}
+
+function handleRealtimeSocket(request: Request): Response {
+  if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
+    return json({ error: 'upgrade_required' }, 426);
+  }
+  // Cross-Site WebSocket Hijacking (CSWSH) protection
+  if (!isTrustedSocketOrigin(request)) {
+    return json({ error: 'forbidden_origin' }, 403);
+  }
+  const WebSocketPairCtor = (
+    globalThis as unknown as { WebSocketPair?: new () => { 0: WebSocket; 1: WebSocket } }
+  ).WebSocketPair;
+  if (!WebSocketPairCtor) {
+    return json({ error: 'websocket_unsupported' }, 501);
+  }
+  const pair = new WebSocketPairCtor();
+  const client = pair[0];
+  const server = pair[1] as WebSocket & { accept?: () => void };
+  server.accept?.();
+
+  const peer: PeerSocket = { ws: server, workspace: 'sample', authenticated: false };
+  activeSockets.add(peer);
+
+  server.addEventListener('message', (event: MessageEvent) => {
+    if (typeof event.data !== 'string' || event.data.length > 32_768) return;
+    try {
+      const packet = JSON.parse(event.data) as {
+        type?: string;
+        workspace?: string;
+        token?: string;
+        at?: number;
+      };
+      if (!packet || typeof packet.type !== 'string') return;
+      if (packet.type === 'ping') {
+        server.send(JSON.stringify({ type: 'pong', at: packet.at ?? Date.now() }));
+        return;
+      }
+      if (packet.type === 'auth') {
+        peer.authenticated = typeof packet.token === 'string' && packet.token.length > 0;
+        if (typeof packet.workspace === 'string' && packet.workspace.length <= 120) {
+          peer.workspace = packet.workspace;
+        }
+        return;
+      }
+      if (!peer.authenticated) return;
+      const targetWs = typeof packet.workspace === 'string' ? packet.workspace : peer.workspace;
+      for (const other of activeSockets) {
+        if (other !== peer && other.authenticated && other.workspace === targetWs) {
+          try {
+            other.ws.send(event.data);
+          } catch {
+            activeSockets.delete(other);
+          }
+        }
+      }
+    } catch {
+      // Ignore malformed JSON frames
+    }
+  });
+
+  const cleanup = () => activeSockets.delete(peer);
+  server.addEventListener('close', cleanup);
+  server.addEventListener('error', cleanup);
+
+  return new Response(null, {
+    status: 101,
+    ...( { webSocket: client } as unknown as ResponseInit ),
+  });
+}
+
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
+    if (url.pathname === '/api/realtime/ws') {
+      return handleRealtimeSocket(request);
+    }
     if (url.pathname === '/api/health') {
       return json({
         status: 'ok',
@@ -240,13 +387,14 @@ export default {
       return createPayment(request, env);
     }
     if (url.pathname === '/api/billing/paytr/status' && request.method === 'GET') {
-      return paymentStatus(url, env);
+      return paymentStatus(request, url, env);
     }
     if (url.pathname === '/api/billing/paytr/callback' && request.method === 'POST') {
       return paymentCallback(request, env);
     }
     if (url.pathname === '/api/billing/config') {
-      return json({ provider: 'paytr', enabled: config(env) !== null });
+      if (!config(env)) return proxyBillingToMainApi(request, env, '/config');
+      return json({ provider: 'paytr', enabled: true });
     }
     if (url.pathname.startsWith('/api/')) return json({ error: 'not_found' }, 404);
     const assetResponse = await env.ASSETS.fetch(request);

@@ -710,6 +710,14 @@ type CopilotTab = 'autopilot' | 'ocr' | 'scribe' | 'retention' | 'growth';
                 </p>
               </div>
               <div class="flex flex-wrap gap-2">
+                <a
+                  href="/checkup"
+                  target="_blank"
+                  rel="noopener"
+                  class="odv-btn-soft"
+                >
+                  <span class="material-symbols-rounded !text-base">open_in_new</span>Huni Sayfasını Canlı Aç
+                </a>
                 <button
                   type="button"
                   class="odv-btn-soft"
@@ -1131,7 +1139,11 @@ export class AiCopilotPage {
       source: 'Instagram Bio Testi',
       createdAt: 'Şimdi · 1 dk önce',
     };
-    this.leads.update((list) => [newLead, ...list]);
+    this.leads.update((list) => {
+      const next = [newLead, ...list];
+      this.ai.saveLeads(next);
+      return next;
+    });
     this.notify.success('Yeni Sıcak Aday Düştü!', 'Instagram Metabolik Check-Up formundan yeni bir başvuru geldi.');
   }
 
@@ -1161,9 +1173,13 @@ export class AiCopilotPage {
     });
 
     this.portal.invite(created.id);
-    this.leads.update((list) =>
-      list.map((item) => (item.id === lead.id ? { ...item, convertedClientId: created.id } : item)),
-    );
+    this.leads.update((list) => {
+      const next = list.map((item) =>
+        item.id === lead.id ? { ...item, convertedClientId: created.id } : item,
+      );
+      this.ai.saveLeads(next);
+      return next;
+    });
     this.notify.success(
       'Aday Kliniğe Kaydedildi',
       `${lead.fullName} aktif danışan olarak eklendi ve portal giriş daveti gönderildi.`,

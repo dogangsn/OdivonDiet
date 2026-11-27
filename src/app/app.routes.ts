@@ -16,6 +16,18 @@ export const routes: Routes = [
     loadComponent: () => import('./features/landing/landing-page').then((m) => m.LandingPage),
   },
   {
+    path: 'checkup',
+    title: 'Ücretsiz Metabolik Yaş & İnsülin Direnci Risk Testi · OdivonDiet',
+    loadComponent: () =>
+      import('./features/checkup/public-checkup-page').then((m) => m.PublicCheckupPage),
+  },
+  {
+    path: 'checkup/:clinic',
+    title: 'Ücretsiz Metabolik Yaş & İnsülin Direnci Risk Testi · OdivonDiet',
+    loadComponent: () =>
+      import('./features/checkup/public-checkup-page').then((m) => m.PublicCheckupPage),
+  },
+  {
     path: 'login',
     loadComponent: () => import('./features/auth/auth-page').then((m) => m.AuthPage),
     data: { mode: 'login' },

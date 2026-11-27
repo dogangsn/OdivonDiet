@@ -121,16 +121,30 @@ export async function tokenRequestBody(
   });
 }
 
+/** Constant-time string comparison to prevent timing side-channel attacks on HMAC hashes. */
+export function timingSafeEqualStr(a: string, b: string): boolean {
+  const enc = new TextEncoder();
+  const aBytes = enc.encode(a);
+  const bBytes = enc.encode(b);
+  if (aBytes.length !== bBytes.length) return false;
+  let diff = 0;
+  for (let i = 0; i < aBytes.length; i++) {
+    diff |= aBytes[i] ^ bBytes[i];
+  }
+  return diff === 0;
+}
+
 /** Verifies the hash PayTR sends to the notification (callback) URL. */
 export async function verifyCallback(
   config: PaytrConfig,
   fields: { merchant_oid: string; status: string; total_amount: string; hash: string },
 ): Promise<boolean> {
+  if (!fields.hash) return false;
   const expected = await hmacBase64(
     fields.merchant_oid + config.merchantSalt + fields.status + fields.total_amount,
     config.merchantKey,
   );
-  return expected === fields.hash;
+  return timingSafeEqualStr(expected, fields.hash);
 }
 
 /** Form body for PayTR's order status query. */

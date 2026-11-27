@@ -50,9 +50,13 @@ export interface PendingVerification {
   /** Demo mode only: there is no mail server, so the 6-digit code is kept locally. */
   readonly code?: string;
   readonly expiresAt?: number;
+  readonly failedAttempts?: number;
   /** When the last e-mail went out; drives the resend cooldown. */
   readonly sentAt: number;
 }
+
+/** Maximum failed OTP attempts before the code is invalidated. */
+export const MAX_OTP_ATTEMPTS = 5;
 
 /** Minimum wait between two verification e-mails. */
 export const RESEND_COOLDOWN_MS = 60_000;
@@ -290,10 +294,19 @@ export class AuthStore {
     if (!pending?.demo || !pending.code) {
       throw new VerificationError('Doğrulama bekleyen bir kayıt yok.');
     }
+    if ((pending.failedAttempts ?? 0) >= MAX_OTP_ATTEMPTS) {
+      throw new VerificationError('Çok fazla hatalı deneme yapıldı. Lütfen yeni kod isteyin.');
+    }
     if (!pending.expiresAt || Date.now() > pending.expiresAt) {
       throw new VerificationError('Kodun süresi doldu. Yeni kod isteyin.');
     }
     if (code.trim() !== pending.code) {
+      const nextAttempts = (pending.failedAttempts ?? 0) + 1;
+      if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+        this.setPending({ ...pending, code: undefined, expiresAt: 0, failedAttempts: nextAttempts });
+        throw new VerificationError('Çok fazla hatalı deneme yapıldı. Kod güvenlik nedeniyle iptal edildi.');
+      }
+      this.setPending({ ...pending, failedAttempts: nextAttempts });
       throw new VerificationError('Kod hatalı. E-postanızdaki 6 haneli kodu girin.');
     }
     this.activate(pending);
@@ -379,6 +392,8 @@ export class AuthStore {
   logout(): void {
     void this.identity.logout();
     localStorage.removeItem(this.storageKey);
+    localStorage.removeItem(this.pendingKey);
+    this.pendingVerification.set(null);
     this.session.set(null);
   }
 
@@ -447,7 +462,9 @@ export class AuthStore {
 
   private persistStaff(list: ClinicStaffMember[]): void {
     try {
-      localStorage.setItem(this.staffStorageKey, JSON.stringify(list));
+      // Security: never persist plaintext temporary passwords to localStorage.
+      const sanitized = list.map(({ tempPassword: _redacted, ...rest }) => rest);
+      localStorage.setItem(this.staffStorageKey, JSON.stringify(sanitized));
     } catch {
       // keep in memory
     }
@@ -525,9 +542,31 @@ export class AuthStore {
       const session = JSON.parse(
         localStorage.getItem(this.storageKey) ?? 'null',
       ) as AppSession | null;
+      if (!session || typeof session.email !== 'string' || typeof session.name !== 'string') {
+        return null;
+      }
+      if (session.role && session.role !== 'dietitian' && session.role !== 'member') {
+        return null;
+      }
+      const validStaffRoles: readonly ClinicStaffRole[] = [
+        'owner',
+        'dietitian',
+        'assistant',
+        'reception',
+      ];
+      if (session.staffRole && !validStaffRoles.includes(session.staffRole)) {
+        return null;
+      }
       // A member session without a client cannot be scoped safely; drop it.
-      if (session?.role === 'member' && !session.clientId) return null;
-      return session;
+      if (session.role === 'member' && !session.clientId) return null;
+      return {
+        ...session,
+        name: session.name.replace(/[<>]/g, '').slice(0, 80),
+        email: session.email.replace(/[<>]/g, '').slice(0, 120),
+        ...(session.practice
+          ? { practice: session.practice.replace(/[<>]/g, '').slice(0, 100) }
+          : {}),
+      };
     } catch {
       return null;
     }

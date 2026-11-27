@@ -1049,6 +1049,12 @@ export class AiNutripilotService {
    * Instagram / Web Metabolik Check-Up Hunisinden Gelen Örnek Potansiyel Danışanlar (Leads)
    */
   defaultLeads(): LeadCandidate[] {
+    try {
+      const saved = JSON.parse(localStorage.getItem('odivon:leads') ?? 'null') as LeadCandidate[] | null;
+      if (saved && Array.isArray(saved) && saved.length > 0) return saved;
+    } catch {
+      // ignore storage errors
+    }
     return [
       {
         id: 'lead-1',
@@ -1102,6 +1108,60 @@ export class AiNutripilotService {
         createdAt: 'Dün · 19:40',
       },
     ];
+  }
+
+  saveLeads(leads: readonly LeadCandidate[]): void {
+    try {
+      localStorage.setItem('odivon:leads', JSON.stringify(leads));
+    } catch {
+      // ignore
+    }
+  }
+
+  submitPublicLead(input: {
+    fullName: string;
+    phone: string;
+    email: string;
+    age: number;
+    gender: 'female' | 'male';
+    heightCm: number;
+    weightKg: number;
+    targetWeightKg: number;
+    cravingsOrFatigue: boolean;
+    goalLabel: string;
+  }): LeadCandidate {
+    const hM = input.heightCm / 100;
+    const bmi = Number((input.weightKg / (hM * hM)).toFixed(1));
+    const agePenalty = bmi >= 30 ? 8 : bmi >= 25 ? 4 : 0;
+    const symptomPenalty = input.cravingsOrFatigue ? 3 : 0;
+    const metabolicAgeEstimate = Math.max(18, input.age + agePenalty + symptomPenalty);
+    const insulinRiskLabel: LeadCandidate['insulinRiskLabel'] =
+      bmi >= 29 || (bmi >= 25 && input.cravingsOrFatigue)
+        ? 'Yüksek Risk'
+        : bmi >= 24 || input.cravingsOrFatigue
+          ? 'Orta Risk'
+          : 'Düşük Risk';
+
+    const created: LeadCandidate = {
+      id: `lead-${Date.now()}`,
+      fullName: input.fullName.trim().replace(/[<>]/g, '').slice(0, 80),
+      phone: input.phone.trim().replace(/[<>]/g, '').slice(0, 30),
+      email: input.email.trim().replace(/[<>]/g, '').slice(0, 100),
+      age: input.age,
+      gender: input.gender,
+      heightCm: input.heightCm,
+      weightKg: input.weightKg,
+      targetWeightKg: input.targetWeightKg,
+      bmi,
+      metabolicAgeEstimate,
+      insulinRiskLabel,
+      goalLabel: input.goalLabel.trim().slice(0, 120) || 'Metabolik Dönüşüm & Online Takip',
+      source: 'Web Metabolik Check-Up',
+      createdAt: 'Şimdi · Yeni başvuru',
+    };
+    const next = [created, ...this.defaultLeads()];
+    this.saveLeads(next);
+    return created;
   }
 
   /**

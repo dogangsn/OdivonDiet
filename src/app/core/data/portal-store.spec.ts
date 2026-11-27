@@ -96,4 +96,13 @@ describe('PortalStore', () => {
     expect(store.request(req.id)?.status).toBe('resolved');
     expect(store.request(req.id)?.response).toContain('15:00');
   });
+
+  it('tracks real-time typing indicators and clears them when a message arrives', () => {
+    store.realtime.recordIncomingTyping('c-1', 'member', 'Elif Kaya');
+    expect(store.realtime.typerFor('c-1', 'dietitian')?.authorName).toBe('Elif Kaya');
+    expect(store.realtime.typerFor('c-1', 'member')).toBeNull();
+
+    store.realtime.clearTyping('c-1', 'member');
+    expect(store.realtime.typerFor('c-1', 'dietitian')).toBeNull();
+  });
 });

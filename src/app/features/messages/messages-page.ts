@@ -151,12 +151,29 @@ import { ChatThread } from './chat-thread';
             </button>
             <app-avatar [name]="c.name" size="sm" />
             <div class="min-w-0 flex-1">
-              <strong class="block truncate text-sm">{{ c.name }}</strong>
+              <div class="flex flex-wrap items-center gap-2">
+                <strong class="block truncate text-sm">{{ c.name }}</strong>
+                <span
+                  class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+                  title="Gerçek zamanlı çift yönlü mesaj soketi aktif"
+                >
+                  <span class="size-1.5 rounded-full bg-emerald-500"></span>
+                  {{ portal.realtime.statusLabel() }}
+                </span>
+              </div>
               <span class="block text-[11px] text-slate-500"
                 >{{ accessLabels[c.access.status] }} · {{ c.openTasks }} açık görev ·
                 {{ c.openRequests }} açık talep</span
               >
             </div>
+            <button
+              type="button"
+              class="odv-btn-ghost hidden md:inline-flex !py-1.5 !text-xs"
+              (click)="portal.simulateIncomingRealtimeReply(c.clientId, 'dietitian')"
+              title="Anlık soket üzerinden danışan yazıyor ve mesaj gelişini test et"
+            >
+              <span class="material-symbols-rounded !text-sm">bolt</span>Canlı Soket Testi
+            </button>
             <button type="button" class="odv-btn-soft hidden sm:inline-flex" (click)="qa.open('task', c.clientId)">
               <span class="material-symbols-rounded !text-base">add_task</span>Görev ata
             </button>

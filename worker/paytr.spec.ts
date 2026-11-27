@@ -6,6 +6,7 @@ import {
   hmacBase64,
   newOrderId,
   parseOrderId,
+  timingSafeEqualStr,
   tokenRequestBody,
   verifyCallback,
 } from './paytr';
@@ -68,10 +69,14 @@ describe('PayTR helpers', () => {
     expect(body.get('payment_amount')).toBe('99900');
   });
 
-  it('verifies callback hashes', async () => {
+  it('verifies callback hashes in constant time', async () => {
     const hash = await hmacBase64('ODPMABC123' + 'SALT' + 'success' + '99900', 'KEY');
     const fields = { merchant_oid: 'ODPMABC123', status: 'success', total_amount: '99900', hash };
     expect(await verifyCallback(cfg, fields)).toBe(true);
     expect(await verifyCallback(cfg, { ...fields, total_amount: '100' })).toBe(false);
+    expect(await verifyCallback(cfg, { ...fields, hash: '' })).toBe(false);
+    expect(timingSafeEqualStr('abc', 'abc')).toBe(true);
+    expect(timingSafeEqualStr('abc', 'abd')).toBe(false);
+    expect(timingSafeEqualStr('abc', 'abcd')).toBe(false);
   });
 });

@@ -6,15 +6,30 @@ import { FirebaseIdentity } from '../auth/firebase-identity';
 import { BUILD_INFO } from '../version/build-info';
 import { VersionStore } from '../version/version-store';
 import { BUILD_ID_HEADER, CLIENT_VERSION_HEADER } from './client-contract';
+export function isTrustedApiUrl(url: string): boolean {
+  return (
+    url.startsWith(environment.apiBaseUrl) ||
+    url.startsWith('/api/') ||
+    url.startsWith('https://mainapi.odivon.com/')
+  );
+}
+
 export const clientVersionInterceptor: HttpInterceptorFn = (req, next) => {
   const versions = inject(VersionStore);
   const identity = inject(FirebaseIdentity);
-  return from(identity.requestHeaders()).pipe(
-    switchMap(identityHeaders => next(req.clone({ setHeaders: {
-      ...identityHeaders,
-      [CLIENT_VERSION_HEADER]: BUILD_INFO.version,
-      [BUILD_ID_HEADER]: BUILD_INFO.buildId,
-    }}))),
+  const trusted = isTrustedApiUrl(req.url);
+  return from(trusted ? identity.requestHeaders() : Promise.resolve({} as Record<string, string>)).pipe(
+    switchMap((identityHeaders) =>
+      next(
+        req.clone({
+          setHeaders: {
+            ...(trusted ? identityHeaders : {}),
+            [CLIENT_VERSION_HEADER]: BUILD_INFO.version,
+            [BUILD_ID_HEADER]: BUILD_INFO.buildId,
+          },
+        }),
+      ),
+    ),
     catchError((error: unknown) => {
       if (error instanceof HttpErrorResponse && error.status === 426) versions.requireUpdate();
       return throwError(() => error);

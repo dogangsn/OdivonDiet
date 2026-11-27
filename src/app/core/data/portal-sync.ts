@@ -67,7 +67,21 @@ export class PortalSync {
   readonly clinicName = signal('');
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => this.stopPolling());
+    const off = this.portal.realtime.onPacket((packet) => {
+      if (!this.live()) return;
+      if (
+        packet.type === 'message:new' ||
+        packet.type === 'task:upsert' ||
+        packet.type === 'request:upsert' ||
+        packet.type === 'consultation:new'
+      ) {
+        void this.refresh();
+      }
+    });
+    inject(DestroyRef).onDestroy(() => {
+      off();
+      this.stopPolling();
+    });
   }
 
   /** Loads the member's records once; resolves false when MainAPI refuses the account. */

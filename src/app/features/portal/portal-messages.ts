@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { MemberPortal } from '../../core/data/member-portal';
+import { PortalStore } from '../../core/data/portal-store';
 import { Avatar } from '../../shared/ui/avatar';
 import { ChatThread } from '../messages/chat-thread';
 
@@ -12,9 +13,24 @@ import { ChatThread } from '../messages/chat-thread';
         <header class="flex items-center gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800 sm:px-5">
           <app-avatar [name]="dietitian()" size="sm" />
           <div class="min-w-0 flex-1">
-            <h1 class="truncate text-sm font-extrabold">{{ dietitian() }}</h1>
-            <p class="text-[11px] text-slate-500">Genellikle iş günleri içinde yanıt verir</p>
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="truncate text-sm font-extrabold">{{ dietitian() }}</h1>
+              <span
+                class="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300"
+              >
+                <span class="size-1.5 rounded-full bg-emerald-500"></span>
+                {{ portal.realtime.statusLabel() }}
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-500">Anlık soket bağlantısı aktif · Genellikle iş günleri içinde yanıt verir</p>
           </div>
+          <button
+            type="button"
+            class="odv-btn-ghost hidden sm:inline-flex !py-1.5 !text-xs"
+            (click)="portal.simulateIncomingRealtimeReply(clientId, 'member')"
+          >
+            <span class="material-symbols-rounded !text-sm">bolt</span>Canlı Yanıt Testi
+          </button>
         </header>
         <app-chat-thread class="min-h-0 flex-1" [clientId]="clientId" viewer="member" />
       </div>
@@ -26,5 +42,6 @@ import { ChatThread } from '../messages/chat-thread';
 })
 export class PortalMessages {
   readonly member = inject(MemberPortal);
+  readonly portal = inject(PortalStore);
   readonly dietitian = computed(() => (this.member.live() ? (this.member.dietitianName() ?? 'Diyetisyeniniz') : 'Dyt. Deniz Arslan'));
 }

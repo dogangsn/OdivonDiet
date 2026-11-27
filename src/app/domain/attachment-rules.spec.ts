@@ -51,4 +51,14 @@ describe('attachment rules', () => {
     expect(formatBytes(2048)).toBe('2 KB');
     expect(formatBytes(1.5 * 1024 * 1024)).toBe('1,5 MB');
   });
+
+  it('blocks double-extension executables, SVG/HTML script files, and path traversal even if MIME is spoofed', () => {
+    expect(checkAttachment({ name: 'tahlil.pdf.exe', type: 'application/pdf', size: 1024 }).ok).toBe(
+      false,
+    );
+    expect(checkAttachment({ name: 'xss.svg', type: 'image/png', size: 1024 }).ok).toBe(false);
+    expect(checkAttachment({ name: '../etc/passwd.pdf', type: 'application/pdf', size: 1024 }).ok).toBe(
+      false,
+    );
+  });
 });

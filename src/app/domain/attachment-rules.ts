@@ -27,8 +27,36 @@ export type AttachmentCheck =
   | { readonly ok: true; readonly kind: AttachmentKind }
   | { readonly ok: false; readonly reason: string };
 
+const BLOCKED_EXTENSIONS = new Set([
+  'exe',
+  'bat',
+  'cmd',
+  'sh',
+  'ps1',
+  'vbs',
+  'js',
+  'mjs',
+  'cjs',
+  'html',
+  'htm',
+  'svg',
+  'php',
+  'jsp',
+  'dll',
+  'scr',
+  'msi',
+]);
+
 export function checkAttachment(file: FileCandidate): AttachmentCheck {
-  const type = file.type || guessType(file.name);
+  const cleanName = file.name.trim();
+  if (!cleanName || cleanName.includes('..') || cleanName.includes('/') || cleanName.includes('\\')) {
+    return { ok: false, reason: `${file.name}: geçersiz dosya adı.` };
+  }
+  const ext = cleanName.split('.').pop()?.toLowerCase() ?? '';
+  if (BLOCKED_EXTENSIONS.has(ext)) {
+    return { ok: false, reason: `${file.name}: çalıştırılabilir veya aktif içerikli dosyalar engellendi.` };
+  }
+  const type = file.type || guessType(cleanName);
   if (file.size === 0) return { ok: false, reason: `${file.name}: dosya boş.` };
   if (file.size > MAX_ATTACHMENT_BYTES) {
     return { ok: false, reason: `${file.name}: en fazla ${formatBytes(MAX_ATTACHMENT_BYTES)} olabilir.` };

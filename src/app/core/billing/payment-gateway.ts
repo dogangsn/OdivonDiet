@@ -1,5 +1,7 @@
-import { Injectable, signal } from '@angular/core';
+import { Injectable, inject, signal } from '@angular/core';
+import { environment } from '../../../environments/environment';
 import { BillingCycle, PlanId } from '../../domain/billing';
+import { FirebaseIdentity } from '../auth/firebase-identity';
 
 export interface PaymentCustomer {
   readonly email: string;
@@ -31,19 +33,43 @@ const ERRORS: Record<string, string> = {
 };
 
 /**
- * Talks to the Worker's PayTR endpoints (`worker/index.ts`). The merchant key never reaches
- * the browser: the Worker signs the request and returns PayTR's secure iFrame URL.
+ * Talks directly to MainAPI's central PayTR billing endpoints (`${environment.apiBaseUrl}/billing/*`).
+ * No PayTR merchant secrets need to be configured on this frontend project or its Worker;
+ * MainAPI owns PayTR credentials centrally across all Odivon products.
  */
 @Injectable({ providedIn: 'root' })
 export class PaymentGateway {
-  /** `null` until checked; `false` when PayTR is not configured (or no Worker, e.g. `ng serve`). */
+  private readonly identity = inject(FirebaseIdentity);
+  private readonly baseUrl = `${environment.apiBaseUrl}/billing`;
+
+  /** `null` until checked; `true` when MainAPI PayTR billing is active. */
   readonly enabled = signal<boolean | null>(null);
+
+  private async headers(): Promise<Record<string, string>> {
+    const authHeaders = await this.identity.requestHeaders();
+    return {
+      'content-type': 'application/json',
+      accept: 'application/json',
+      ...authHeaders,
+    };
+  }
+
+  private unwrap<T>(raw: unknown): T | null {
+    if (!raw || typeof raw !== 'object') return null;
+    const envelope = raw as { data?: T };
+    return (envelope.data ?? (raw as T)) || null;
+  }
 
   async checkEnabled(): Promise<boolean> {
     try {
-      const response = await fetch('/api/billing/config', { cache: 'no-store' });
-      const body = (await response.json()) as { enabled?: boolean };
-      this.enabled.set(response.ok && body.enabled === true);
+      const hdrs = await this.headers();
+      const response = await fetch(`${this.baseUrl}/config?module=diet`, {
+        headers: hdrs,
+        cache: 'no-store',
+      });
+      const raw = await response.json().catch(() => null);
+      const body = this.unwrap<{ enabled?: boolean }>(raw);
+      this.enabled.set(response.ok && body?.enabled !== false);
     } catch {
       this.enabled.set(false);
     }
@@ -55,13 +81,22 @@ export class PaymentGateway {
     cycle: BillingCycle,
     customer: PaymentCustomer,
   ): Promise<PaymentSession> {
-    const response = await fetch('/api/billing/paytr/payment', {
+    const hdrs = await this.headers();
+    const returnUrl =
+      typeof window !== 'undefined' ? `${window.location.origin}/billing` : 'https://diet.odivon.com/billing';
+    const response = await fetch(`${this.baseUrl}/paytr/payment`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ plan, cycle, ...customer }),
+      headers: hdrs,
+      body: JSON.stringify({
+        module: 'diet',
+        plan,
+        cycle,
+        returnUrl,
+        ...customer,
+      }),
     }).catch(() => null);
-    const body = (await response?.json().catch(() => null)) as
-      (PaymentSession & { error?: string; reason?: string }) | null;
+    const raw = await response?.json().catch(() => null);
+    const body = this.unwrap<PaymentSession & { error?: string; reason?: string }>(raw);
     if (!response?.ok || !body?.iframeUrl) {
       const code = body?.error ?? 'provider_error';
       throw new PaymentError(
@@ -72,10 +107,16 @@ export class PaymentGateway {
   }
 
   async status(oid: string): Promise<PaymentResult> {
-    const response = await fetch(`/api/billing/paytr/status?oid=${encodeURIComponent(oid)}`, {
-      cache: 'no-store',
-    }).catch(() => null);
-    const body = (await response?.json().catch(() => null)) as PaymentResult | null;
+    const hdrs = await this.headers();
+    const response = await fetch(
+      `${this.baseUrl}/paytr/status?module=diet&oid=${encodeURIComponent(oid)}`,
+      {
+        headers: hdrs,
+        cache: 'no-store',
+      },
+    ).catch(() => null);
+    const raw = await response?.json().catch(() => null);
+    const body = this.unwrap<PaymentResult>(raw);
     if (!response?.ok || !body) throw new PaymentError('Ödeme durumu alınamadı.');
     return body;
   }
