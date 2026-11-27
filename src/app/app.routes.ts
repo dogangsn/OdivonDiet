@@ -7,7 +7,7 @@ export const routes: Routes = [
     path: '',
     pathMatch: 'full',
     canActivate: [landingGuard],
-    title: 'OdivonDiet · Klinik Beslenme, Menü Mühendisliği & Danışan Yönetim Platformu',
+    title: 'OdivonDiet · Diyetisyen Yazılımı, Danışan Takibi & Beslenme Planı',
     loadComponent: () => import('./features/landing/landing-page').then((m) => m.LandingPage),
   },
   {
@@ -29,11 +29,13 @@ export const routes: Routes = [
   },
   {
     path: 'login',
+    title: 'Diyetisyen girişi · OdivonDiet',
     loadComponent: () => import('./features/auth/auth-page').then((m) => m.AuthPage),
     data: { mode: 'login' },
   },
   {
     path: 'register',
+    title: 'Ücretsiz deneyin · Diyetisyen hesabı oluştur · OdivonDiet',
     loadComponent: () => import('./features/auth/auth-page').then((m) => m.AuthPage),
     data: { mode: 'register' },
   },

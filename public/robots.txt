@@ -19,6 +19,9 @@ Disallow: /activity
 Disallow: /settings
 Disallow: /billing
 Disallow: /portal
+Disallow: /ai-copilot
+Disallow: /verify-email
+Disallow: /api/
 
 Sitemap: https://diet.odivon.com/sitemap.xml
 

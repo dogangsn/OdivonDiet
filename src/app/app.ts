@@ -1,6 +1,7 @@
 import { Component, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 import { NgxSonnerToaster, toast } from 'ngx-sonner';
+import { SeoService } from './core/seo/seo';
 import { ThemeStore } from './core/theme/theme-store';
 import { VersionStore } from './core/version/version-store';
 import { ConfirmHost } from './shared/ui/confirm-host';
@@ -30,6 +31,7 @@ export class App {
   readonly theme = inject(ThemeStore);
 
   constructor() {
+    inject(SeoService).start();
     this.version.start();
     const updatedTo = this.version.justUpdated();
     if (updatedTo) {
