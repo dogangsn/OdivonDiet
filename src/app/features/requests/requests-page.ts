@@ -265,9 +265,7 @@ export class RequestsPage {
         this.response.set('');
         this.status.set(r?.status === 'open' ? 'in_progress' : (r?.status ?? 'resolved'));
         if (r?.type === 'appointment') {
-          const tomorrow = new Date();
-          tomorrow.setDate(tomorrow.getDate() + 1);
-          this.scheduleDate.set(r.preferredDate || isoDate(tomorrow));
+          this.scheduleDate.set(r.preferredDate || isoDate(new Date()));
           this.scheduleTime.set(r.preferredTime || '14:00');
           this.scheduleChannel.set(r.preferredChannel || 'video');
         }

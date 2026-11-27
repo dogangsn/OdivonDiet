@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { AuthStore } from '../../core/auth/auth-store';
+import { SubscriptionStore } from '../../core/billing/subscription-store';
 import { DietStore } from '../../core/data/diet-store';
 import { Notify } from '../../core/notify/notify';
 import { round1 } from '../../domain/diet-calc';
@@ -257,6 +258,7 @@ import { QuickActions } from '../forms/quick-actions';
 export class ReportsPage {
   readonly store = inject(DietStore);
   readonly auth = inject(AuthStore);
+  readonly subs = inject(SubscriptionStore);
   readonly qa = inject(QuickActions);
   private readonly notify = inject(Notify);
   readonly programLabels = PROGRAM_LABELS;
@@ -319,6 +321,13 @@ export class ReportsPage {
   }
 
   copyStoryCaption(row: { v: { fullName: string; age: number; client: { startWeightKg: number; program: keyof typeof PROGRAM_LABELS }; currentWeightKg: number; changeKg: number; progress: number }; done: number }): void {
+    if (!this.subs.canUseAdvancedReports()) {
+      this.notify.warning(
+        'Gelişmiş Raporlar & Başarı Kartı Profesyonel ve Klinik pakette aktiftir',
+        'Başlangıç paketinde temel ilerleme raporları sunulur. Abonelik sayfasından paketinizi yükseltebilirsiniz.',
+      );
+      return;
+    }
     const displayName = this.maskName() ? this.maskedClientName(row.v.fullName) : row.v.fullName;
     const practice = this.auth.session()?.practice || 'OdivonDiet Klinik Beslenme';
     const text = [
@@ -333,6 +342,13 @@ export class ReportsPage {
   }
 
   print(): void {
+    if (!this.subs.canUseAdvancedReports()) {
+      this.notify.warning(
+        'PDF Çıktısı Profesyonel ve Klinik pakette aktiftir',
+        'Başlangıç paketinde temel ilerleme ekranı sunulur. PDF çıktısı için paketinizi yükseltin.',
+      );
+      return;
+    }
     window.print();
   }
 }

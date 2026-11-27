@@ -78,6 +78,35 @@ export class SubscriptionStore {
     return !state || activeSeats < state.plan.seats;
   }
 
+  /** Whether the package includes Advanced Reports & PDF Output (`pro` and `clinic`). */
+  canUseAdvancedReports(): boolean {
+    const state = this.state();
+    return !state || state.plan.id === 'pro' || state.plan.id === 'clinic';
+  }
+
+  /** Whether the package includes Clinic-Wide Reports & Bulk Data Migration (`clinic` only). */
+  canUseClinicFeatures(): boolean {
+    const state = this.state();
+    return !state || state.plan.id === 'clinic';
+  }
+
+  /**
+   * Simulates the passage of time by shifting the active trial or subscription end date back
+   * by `days` days so the clinic owner can watch `daysLeft` count down day-by-day to 0.
+   */
+  advanceDays(days: number): void {
+    const dayMs = 86_400_000;
+    const base = this.sandboxOverride() ?? this.subscription() ?? createTrial(this.now());
+    const shiftIso = (iso: string | null) =>
+      iso ? new Date(new Date(iso).getTime() - days * dayMs).toISOString() : null;
+    this.sandboxOverride.set({
+      ...base,
+      trialStartedAt: shiftIso(base.trialStartedAt) ?? base.trialStartedAt,
+      trialEndsAt: shiftIso(base.trialEndsAt) ?? base.trialEndsAt,
+      currentPeriodEnd: shiftIso(base.currentPeriodEnd),
+    });
+  }
+
   /** Returns whether a route path is locked by subscription expiry or package tier (`starter` portal lock). */
   isRouteLocked(path: string): boolean {
     const clean = '/' + (path.split('?')[0]?.replace(/^\/+/, '').split('/')[0] ?? 'overview');
@@ -189,8 +218,10 @@ export class SubscriptionStore {
       this.pullRemoteSubscription(owner);
       return;
     }
+    const now = new Date();
+    this.now.set(now);
     this.subscription.set(null);
-    this.save(createTrial(new Date()), owner);
+    this.save(createTrial(now), owner);
     this.pullRemoteSubscription(owner);
   }
 

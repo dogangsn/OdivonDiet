@@ -412,8 +412,6 @@ export class ConsultationForm {
   }
 
   private emptySchedule(): ScheduleDraft {
-    const tomorrow = new Date();
-    tomorrow.setDate(tomorrow.getDate() + 1);
-    return { clientId: '', date: isoDate(tomorrow), time: '10:00', channel: 'clinic', notes: '' };
+    return { clientId: '', date: isoDate(new Date()), time: '10:00', channel: 'clinic', notes: '' };
   }
 }

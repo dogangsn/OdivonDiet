@@ -1,6 +1,7 @@
 import { DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { AuthStore } from '../../core/auth/auth-store';
+import { SubscriptionStore } from '../../core/billing/subscription-store';
 import { DietStore } from '../../core/data/diet-store';
 import { PortalStore } from '../../core/data/portal-store';
 import { Notify } from '../../core/notify/notify';
@@ -846,6 +847,7 @@ export class AiCopilotPage {
   readonly diet = inject(DietStore);
   readonly portal = inject(PortalStore);
   private readonly auth = inject(AuthStore);
+  private readonly subs = inject(SubscriptionStore);
   private readonly ai = inject(AiNutripilotService);
   private readonly notify = inject(Notify);
 
@@ -1149,6 +1151,14 @@ export class AiCopilotPage {
 
   convertLeadToClient(lead: LeadCandidate): void {
     if (lead.convertedClientId) return;
+    if (!this.subs.canAddClient(this.diet.activeClients().length)) {
+      const plan = this.subs.state()?.plan;
+      this.notify.warning(
+        'Paket danışan limitine ulaştınız',
+        `${plan?.name ?? 'Mevcut'} paketiniz en fazla ${plan?.clientLimit ?? 30} aktif danışana izin verir. Abonelik sayfasından paketinizi yükseltin.`,
+      );
+      return;
+    }
     const parts = lead.fullName.trim().split(/\s+/);
     const firstName = parts[0] || 'Danışan';
     const lastName = parts.slice(1).join(' ') || 'Aday';

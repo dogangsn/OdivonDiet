@@ -93,12 +93,15 @@ export class MemberPortal {
 
   send(body: string, files: readonly File[] = []): void {
     const id = this.requireClient();
+    const localMsg = this.portal.sendMessage(id, 'member', this.diet.clientName(id), body, files);
     if (this.live()) {
-      this.warnFiles(files);
-      if (body.trim()) this.run(this.sync.send(body.trim()), 'Mesaj gönderilemedi');
-      return;
+      const summaryText =
+        body.trim() ||
+        (localMsg?.attachments.length
+          ? `[Ekli dosya: ${localMsg.attachments.map((a) => a.name).join(', ')}]`
+          : '');
+      if (summaryText) this.run(this.sync.send(summaryText), 'Mesaj gönderilemedi');
     }
-    this.portal.sendMessage(id, 'member', this.diet.clientName(id), body, files);
   }
 
   markRead(): void {

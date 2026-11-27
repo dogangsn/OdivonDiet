@@ -73,27 +73,29 @@ interface ClientDraft {
   consent: boolean;
 }
 
-const EMPTY: ClientDraft = {
-  firstName: '',
-  lastName: '',
-  email: '',
-  phone: '',
-  birthDate: '',
-  sex: 'female',
-  heightCm: null,
-  startWeightKg: null,
-  targetWeightKg: null,
-  waistCm: null,
-  hipCm: null,
-  bodyFatPct: null,
-  waterTargetL: null,
-  activity: 'light',
-  program: 'weight_loss',
-  conditions: '',
-  allergies: '',
-  clinicalNotes: '',
-  consent: false,
-};
+function emptyDraft(): ClientDraft {
+  return {
+    firstName: '',
+    lastName: '',
+    email: '',
+    phone: '',
+    birthDate: isoDate(new Date()),
+    sex: 'female',
+    heightCm: null,
+    startWeightKg: null,
+    targetWeightKg: null,
+    waistCm: null,
+    hipCm: null,
+    bodyFatPct: null,
+    waterTargetL: null,
+    activity: 'light',
+    program: 'weight_loss',
+    conditions: '',
+    allergies: '',
+    clinicalNotes: '',
+    consent: false,
+  };
+}
 
 @Component({
   selector: 'app-client-form',
@@ -415,8 +417,8 @@ export class ClientForm {
   readonly commonConditions = COMMON_CONDITIONS;
   readonly commonAllergies = COMMON_ALLERGIES;
 
-  readonly model = signal<ClientDraft>({ ...EMPTY });
-  private readonly initial = signal<ClientDraft>({ ...EMPTY });
+  readonly model = signal<ClientDraft>(emptyDraft());
+  private readonly initial = signal<ClientDraft>(emptyDraft());
   readonly f = form(this.model, (p) => {
     required(p.firstName);
     required(p.lastName);
@@ -555,7 +557,7 @@ export class ClientForm {
           lastName: client.lastName,
           email: client.email,
           phone: client.phone,
-          birthDate: client.birthDate,
+          birthDate: client.birthDate || isoDate(new Date()),
           sex: client.sex,
           heightCm: client.heightCm,
           startWeightKg: client.startWeightKg,
@@ -571,7 +573,7 @@ export class ClientForm {
           clinicalNotes: client.clinicalNotes ?? '',
           consent: Boolean(client.consentAt),
         }
-      : { ...EMPTY };
+      : emptyDraft();
     this.model.set(draft);
     this.initial.set(draft);
     this.f().reset();

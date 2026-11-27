@@ -250,7 +250,7 @@ export class PortalRequests {
   readonly files = signal<File[]>([]);
   readonly errors = signal<string[]>([]);
   readonly todayIso = isoDate(new Date());
-  readonly preferredDate = signal<string>(this.defaultTomorrowIso());
+  readonly preferredDate = signal<string>(isoDate(new Date()));
   readonly preferredTime = signal<string>('14:00');
   readonly preferredChannel = signal<ConsultationChannel>('video');
   readonly availableSlots = computed(() =>
@@ -264,11 +264,11 @@ export class PortalRequests {
     });
     const list: { iso: string; label: string }[] = [];
     const cursor = new Date();
-    for (let i = 1; i <= 7 && list.length < 5; i++) {
+    for (let i = 0; i <= 7 && list.length < 5; i++) {
       const d = new Date(cursor);
       d.setDate(cursor.getDate() + i);
-      if (d.getDay() === 0) continue; // Pazar hariç hızlı günler
-      list.push({ iso: isoDate(d), label: fmt.format(d) });
+      if (d.getDay() === 0 && i > 0) continue; // Pazar hariç hızlı günler
+      list.push({ iso: isoDate(d), label: i === 0 ? `Bugün (${fmt.format(d)})` : fmt.format(d) });
     }
     return list;
   });

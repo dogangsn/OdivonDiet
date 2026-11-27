@@ -166,8 +166,6 @@ export class TaskForm {
   }
 
   private empty(): TaskDraft {
-    const due = new Date();
-    due.setDate(due.getDate() + 3);
-    return { clientId: '', title: '', description: '', category: 'other', dueDate: isoDate(due) };
+    return { clientId: '', title: '', description: '', category: 'other', dueDate: isoDate(new Date()) };
   }
 }

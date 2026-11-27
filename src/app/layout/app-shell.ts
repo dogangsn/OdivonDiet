@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthStore } from '../core/auth/auth-store';
+import { PinLength, ScreenLockStore } from '../core/auth/screen-lock.store';
 import { SubscriptionStore } from '../core/billing/subscription-store';
 import { DietStore } from '../core/data/diet-store';
 import { PortalStore } from '../core/data/portal-store';
@@ -182,14 +183,14 @@ import { VersionBadge } from '../shared/ui/version-badge';
                   } @else if (s.trialing) {
                     Deneme · {{ s.daysLeft }} gün kaldı
                   } @else {
-                    {{ s.plan.name }} paketi
+                    {{ s.plan.name }} · {{ s.daysLeft }} gün kaldı
                   }
                 </span>
                 @if (s.trialing) {
                   <span class="font-bold underline">Yükselt</span>
                 }
               </span>
-              @if (s.trialing) {
+              @if (!s.expired) {
                 <span class="mt-2 block h-1 overflow-hidden rounded-full bg-black/5 dark:bg-white/10">
                   <span
                     class="block h-full rounded-full bg-current"
@@ -257,46 +258,117 @@ import { VersionBadge } from '../shared/ui/version-badge';
               Ctrl K
             </button>
           </form>
-          <div class="ms-auto flex items-center gap-1.5">
+          <div class="ms-auto flex items-center gap-2.5">
             <button
               type="button"
-              class="odv-btn-ghost !min-h-9 !px-2.5 text-xs md:hidden"
+              class="odv-icon-btn md:hidden"
               (click)="paletteOpen.set(true)"
               aria-label="Hızlı arama ve komut paleti"
             >
               <span class="material-symbols-rounded !text-lg">search</span>
             </button>
-            <button
-              type="button"
-              class="odv-btn-primary !min-h-9 !px-3"
-              (click)="qa.open('client-new')"
+
+            <!-- Canlı Mesaj & Talep Bildirim Kısa Yolları -->
+            <div class="flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-1 dark:border-slate-800 dark:bg-slate-800/60">
+              <a
+                routerLink="/messages"
+                class="relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-white hover:text-violet-700 hover:shadow-2xs dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-violet-300"
+                aria-label="Danışan mesajları"
+                title="Danışan mesajları"
+              >
+                <span class="material-symbols-rounded !text-[18px]" aria-hidden="true">forum</span>
+                <span class="hidden xl:inline">Mesajlar</span>
+                @if (badge('/messages'); as unreadCount) {
+                  <span class="tabular rounded-full bg-violet-600 px-1.5 py-0.2 text-[10px] font-extrabold text-white">
+                    {{ unreadCount }}
+                  </span>
+                }
+              </a>
+
+              <a
+                routerLink="/requests"
+                class="relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-white hover:text-amber-700 hover:shadow-2xs dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-amber-300"
+                aria-label="Danışan talepleri"
+                title="Randevu ve plan talepleri"
+              >
+                <span class="material-symbols-rounded !text-[18px]" aria-hidden="true">notifications</span>
+                <span class="hidden xl:inline">Talepler</span>
+                @if (badge('/requests'); as reqCount) {
+                  <span class="tabular rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-extrabold text-white">
+                    {{ reqCount }}
+                  </span>
+                }
+              </a>
+            </div>
+
+            <!-- Birleşik Dil & Tema Kapsülü -->
+            <div class="flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-1 dark:border-slate-800 dark:bg-slate-800/60">
+              <div class="relative flex items-center rounded-xl px-2 py-1 transition hover:bg-white dark:hover:bg-slate-900">
+                <span class="material-symbols-rounded pointer-events-none !text-[17px] text-slate-400" aria-hidden="true">
+                  language
+                </span>
+                <label class="sr-only" for="language">Dil seçimi</label>
+                <select
+                  id="language"
+                  class="cursor-pointer appearance-none bg-transparent ps-1.5 pe-4 text-xs font-bold text-slate-700 outline-none dark:text-slate-200"
+                  [value]="i18n.currentLang()"
+                  (change)="setLanguage($any($event.target).value)"
+                >
+                  @for (language of i18n.options; track language.code) {
+                    <option [value]="language.code" class="bg-white text-slate-900 dark:bg-slate-900 dark:text-slate-100">
+                      {{ language.nativeName }}
+                    </option>
+                  }
+                </select>
+                <span class="material-symbols-rounded pointer-events-none absolute end-1 !text-sm text-slate-400" aria-hidden="true">
+                  expand_more
+                </span>
+              </div>
+
+              <span class="h-4 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+
+              <button
+                type="button"
+                class="grid size-7 place-items-center rounded-xl text-slate-600 transition hover:bg-white hover:text-violet-600 hover:shadow-2xs dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-amber-300"
+                (click)="theme.toggle()"
+                [attr.aria-label]="theme.dark() ? 'Açık temaya geç' : 'Koyu temaya geç'"
+                [title]="theme.dark() ? 'Açık temaya geç' : 'Koyu temaya geç'"
+              >
+                <span class="material-symbols-rounded !text-[18px]">{{
+                  theme.dark() ? 'light_mode' : 'dark_mode'
+                }}</span>
+              </button>
+
+              <span class="h-4 w-px bg-slate-200 dark:bg-slate-700" aria-hidden="true"></span>
+
+              <button
+                type="button"
+                class="inline-flex items-center gap-1 rounded-xl px-2 py-1 text-xs font-bold text-slate-600 transition hover:bg-white hover:text-violet-700 hover:shadow-2xs dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-violet-300"
+                (click)="triggerScreenLock()"
+                aria-label="Ekranı kilitle (Alt+L)"
+                title="Ekranı PIN ile kilitle (Alt+L)"
+              >
+                <span class="material-symbols-rounded !text-[18px]">lock</span>
+                <span class="hidden xl:inline">{{ screenLock.hasPin() ? 'Kilitle' : 'PIN Belirle' }}</span>
+              </button>
+            </div>
+
+            <!-- Uzman Profil Kısa Yolu -->
+            <a
+              routerLink="/settings"
+              class="hidden items-center gap-2.5 rounded-2xl border border-slate-200/80 bg-white px-2.5 py-1.5 shadow-2xs transition hover:border-violet-300 sm:flex dark:border-slate-800 dark:bg-slate-900 dark:hover:border-violet-700"
+              title="Klinik ve uzman ayarları"
             >
-              <span class="material-symbols-rounded !text-lg">add</span
-              ><span class="hidden sm:inline">Danışan</span>
-            </button>
-            <label class="sr-only" for="language">Dil</label>
-            <select
-              id="language"
-              class="odv-input !w-auto !border-transparent !bg-transparent !py-2 !pe-2 text-xs font-semibold"
-              [value]="i18n.currentLang()"
-              (change)="setLanguage($any($event.target).value)"
-            >
-              @for (language of i18n.options; track language.code) {
-                <option [value]="language.code">
-                  {{ language.flag }} {{ language.code.toUpperCase() }}
-                </option>
-              }
-            </select>
-            <button
-              type="button"
-              class="odv-icon-btn"
-              (click)="theme.toggle()"
-              [attr.aria-label]="theme.dark() ? 'Açık temaya geç' : 'Koyu temaya geç'"
-            >
-              <span class="material-symbols-rounded">{{
-                theme.dark() ? 'light_mode' : 'dark_mode'
-              }}</span>
-            </button>
+              <app-avatar [name]="auth.session()?.name ?? 'Diyetisyen'" size="sm" />
+              <div class="hidden max-w-36 leading-tight lg:block">
+                <strong class="block truncate text-xs font-extrabold text-slate-800 dark:text-slate-100">
+                  {{ auth.session()?.name }}
+                </strong>
+                <span class="block truncate text-[10px] font-semibold text-slate-400">
+                  {{ userSubtitle() }}
+                </span>
+              </div>
+            </a>
           </div>
         </header>
         <main id="main" class="mx-auto max-w-[1400px] p-4 sm:p-6 lg:p-8"><router-outlet /></main>
@@ -416,6 +488,194 @@ import { VersionBadge } from '../shared/ui/version-badge';
           </div>
         </div>
       }
+
+      <!-- HIZLI PIN BELİRLEME MODALI (Henüz PIN Yoksa Üst Bardaki Kilit Butonuna Tıklanınca Açılır) -->
+      @if (pinSetupOpen()) {
+        <div
+          class="fixed inset-0 z-[85] grid place-items-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ekran kilidi PIN belirle"
+        >
+          <div class="odv-card w-full max-w-md space-y-4 p-6 shadow-2xl">
+            <div class="flex items-start justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <span class="grid size-10 place-items-center rounded-xl bg-violet-100 text-violet-700 dark:bg-violet-950 dark:text-violet-300">
+                  <span class="material-symbols-rounded" aria-hidden="true">pin</span>
+                </span>
+                <div>
+                  <span class="odv-eyebrow text-violet-600">KVKK Ekran Kilidi</span>
+                  <h2 class="text-base font-extrabold">4 veya 6 Haneli PIN Belirleyin</h2>
+                </div>
+              </div>
+              <button
+                type="button"
+                class="odv-icon-btn !size-8"
+                aria-label="Kapat"
+                (click)="pinSetupOpen.set(false)"
+              >
+                <span class="material-symbols-rounded !text-base">close</span>
+              </button>
+            </div>
+
+            <p class="text-xs text-slate-500">
+              Masa başından ayrılırken danışan verilerini gizlemek için 4 veya 6 haneli bir PIN kodu seçin.
+            </p>
+
+            <div class="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                (click)="setSetupPinLength(4)"
+                class="rounded-xl border py-2 text-xs font-extrabold transition"
+                [class]="
+                  setupPinLength() === 4
+                    ? 'border-violet-600 bg-violet-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                "
+              >
+                4 Haneli PIN
+              </button>
+              <button
+                type="button"
+                (click)="setSetupPinLength(6)"
+                class="rounded-xl border py-2 text-xs font-extrabold transition"
+                [class]="
+                  setupPinLength() === 6
+                    ? 'border-violet-600 bg-violet-600 text-white'
+                    : 'border-slate-200 bg-white text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200'
+                "
+              >
+                6 Haneli PIN
+              </button>
+            </div>
+
+            <label class="block">
+              <span class="odv-label">PIN Kodunuz ({{ setupPinLength() }} Rakam)</span>
+              <input
+                type="password"
+                inputmode="numeric"
+                pattern="[0-9]*"
+                [attr.maxlength]="setupPinLength()"
+                class="odv-input mt-1 text-center font-mono text-xl tracking-[0.45em]"
+                [placeholder]="setupPinLength() === 4 ? '••••' : '••••••'"
+                [value]="setupPinValue()"
+                (input)="onSetupPinInput($any($event.target).value)"
+              />
+            </label>
+
+            @if (setupPinError()) {
+              <p class="rounded-xl bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
+                {{ setupPinError() }}
+              </p>
+            }
+
+            <div class="flex gap-2 pt-1">
+              <button
+                type="button"
+                class="odv-btn-primary flex-1 justify-center"
+                (click)="saveAndLockFromModal()"
+              >
+                <span class="material-symbols-rounded !text-base">lock</span>
+                PIN Kaydet ve Ekranı Kilitle
+              </button>
+              <button type="button" class="odv-btn-ghost" (click)="pinSetupOpen.set(false)">
+                Vazgeç
+              </button>
+            </div>
+          </div>
+        </div>
+      }
+
+      <!-- TAM EKRAN KVKK PIN KİLİT EKRANI (4 veya 6 Haneli Numpad + Klavye Desteği) -->
+      @if (screenLock.locked()) {
+        <div
+          class="fixed inset-0 z-[95] grid place-items-center bg-slate-950/85 p-4 backdrop-blur-xl"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Ekran kilitli, PIN girin"
+        >
+          <div class="w-full max-w-sm rounded-3xl border border-white/15 bg-slate-900/95 p-6 text-center text-white shadow-2xl space-y-5">
+            <div class="space-y-2">
+              <div class="mx-auto grid size-14 place-items-center rounded-2xl bg-gradient-to-br from-violet-500 to-indigo-600 shadow-lg shadow-violet-500/30">
+                <span class="material-symbols-rounded !text-3xl" aria-hidden="true">lock</span>
+              </div>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300">
+                <span class="size-1.5 rounded-full bg-emerald-400"></span>
+                KVKK Ekran Kilidi Aktif
+              </span>
+              <h2 class="text-lg font-extrabold">{{ auth.session()?.name ?? 'Uzman Diyetisyen' }}</h2>
+              <p class="text-xs text-slate-400">
+                Devam etmek için {{ screenLock.pinLength() }} haneli klinik PIN kodunuzu girin
+              </p>
+            </div>
+
+            <!-- Görsel PIN Noktaları (4 veya 6 Hane) -->
+            <div class="flex justify-center gap-3 py-1" aria-label="Girilen PIN haneleri">
+              @for (dot of pinDots(); track $index) {
+                <span
+                  class="size-4 rounded-full border-2 transition-all duration-150"
+                  [class]="
+                    dot
+                      ? 'scale-110 border-violet-400 bg-violet-400 shadow-[0_0_12px] shadow-violet-400'
+                      : 'border-slate-600 bg-slate-800/80'
+                  "
+                ></span>
+              }
+            </div>
+
+            @if (unlockError()) {
+              <p role="alert" class="rounded-xl bg-rose-500/20 px-3 py-2 text-xs font-bold text-rose-200">
+                {{ unlockError() }}
+              </p>
+            }
+
+            <!-- Dokunmatik / Fare Numpad -->
+            <div class="grid grid-cols-3 gap-2.5">
+              @for (digit of ['1', '2', '3', '4', '5', '6', '7', '8', '9']; track digit) {
+                <button
+                  type="button"
+                  (click)="appendUnlockDigit(digit)"
+                  class="h-12 rounded-2xl border border-white/10 bg-white/5 text-lg font-extrabold tabular transition hover:bg-violet-600/40 active:scale-95"
+                >
+                  {{ digit }}
+                </button>
+              }
+              <button
+                type="button"
+                (click)="clearUnlockPin()"
+                class="h-12 rounded-2xl border border-white/10 bg-white/5 text-xs font-bold text-slate-300 transition hover:bg-white/10"
+              >
+                Temizle
+              </button>
+              <button
+                type="button"
+                (click)="appendUnlockDigit('0')"
+                class="h-12 rounded-2xl border border-white/10 bg-white/5 text-lg font-extrabold tabular transition hover:bg-violet-600/40 active:scale-95"
+              >
+                0
+              </button>
+              <button
+                type="button"
+                (click)="backspaceUnlockPin()"
+                aria-label="Son rakamı sil"
+                class="grid h-12 place-items-center rounded-2xl border border-white/10 bg-white/5 text-slate-300 transition hover:bg-white/10"
+              >
+                <span class="material-symbols-rounded !text-xl">backspace</span>
+              </button>
+            </div>
+
+            <div class="border-t border-white/10 pt-3">
+              <button
+                type="button"
+                class="text-xs font-semibold text-slate-400 underline hover:text-white"
+                (click)="logout()"
+              >
+                PIN kodumu unuttum · Güvenli çıkış yap
+              </button>
+            </div>
+          </div>
+        </div>
+      }
     </div>
   `,
 })
@@ -423,6 +683,7 @@ export class AppShell {
   readonly product = PRODUCT;
   readonly navigation = PRODUCT_NAVIGATION;
   readonly auth = inject(AuthStore);
+  readonly screenLock = inject(ScreenLockStore);
   readonly subs = inject(SubscriptionStore);
   readonly i18n = inject(I18nStore);
   readonly theme = inject(ThemeStore);
@@ -435,6 +696,19 @@ export class AppShell {
   readonly paletteOpen = signal(false);
   readonly paletteQuery = signal('');
   readonly collapsedGroups = signal<string[]>(this.restoreCollapsedGroups());
+
+  // Screen Lock & PIN Modal Signals
+  readonly pinSetupOpen = signal(false);
+  readonly setupPinLength = signal<PinLength>(4);
+  readonly setupPinValue = signal('');
+  readonly setupPinError = signal('');
+  readonly unlockPinEntry = signal('');
+  readonly unlockError = signal('');
+  readonly pinDots = computed(() => {
+    const len = this.screenLock.pinLength();
+    const entered = this.unlockPinEntry().length;
+    return Array.from({ length: len }, (_, i) => i < entered);
+  });
 
   readonly paletteClients = computed(() => {
     const q = this.paletteQuery().trim().toLocaleLowerCase('tr');
@@ -540,12 +814,96 @@ export class AppShell {
   }
 
   onGlobalKeydown(event: KeyboardEvent): void {
+    if (this.screenLock.locked()) {
+      if (/^[0-9]$/.test(event.key)) {
+        event.preventDefault();
+        this.appendUnlockDigit(event.key);
+      } else if (event.key === 'Backspace') {
+        event.preventDefault();
+        this.backspaceUnlockPin();
+      } else if (event.key === 'Escape') {
+        event.preventDefault();
+        this.clearUnlockPin();
+      }
+      return;
+    }
+    if (event.altKey && event.key.toLowerCase() === 'l') {
+      event.preventDefault();
+      this.triggerScreenLock();
+      return;
+    }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       this.paletteOpen.update((v) => !v);
     } else if (event.key === 'Escape' && this.paletteOpen()) {
       this.paletteOpen.set(false);
     }
+  }
+
+  triggerScreenLock(): void {
+    this.unlockPinEntry.set('');
+    this.unlockError.set('');
+    if (this.screenLock.hasPin()) {
+      this.screenLock.lock();
+      return;
+    }
+    this.setupPinLength.set(this.screenLock.pinLength());
+    this.setupPinValue.set('');
+    this.setupPinError.set('');
+    this.pinSetupOpen.set(true);
+  }
+
+  setSetupPinLength(len: PinLength): void {
+    this.setupPinLength.set(len);
+    this.setupPinValue.update((v) => v.slice(0, len));
+    this.setupPinError.set('');
+  }
+
+  onSetupPinInput(raw: string): void {
+    this.setupPinValue.set(raw.replace(/\D/g, '').slice(0, this.setupPinLength()));
+    this.setupPinError.set('');
+  }
+
+  saveAndLockFromModal(): void {
+    const res = this.screenLock.configurePin(this.setupPinValue(), this.setupPinLength());
+    if (!res.ok) {
+      this.setupPinError.set(res.error ?? 'Geçersiz PIN kodu.');
+      return;
+    }
+    this.pinSetupOpen.set(false);
+    this.setupPinValue.set('');
+    this.unlockPinEntry.set('');
+    this.unlockError.set('');
+    this.screenLock.lock();
+  }
+
+  appendUnlockDigit(digit: string): void {
+    const targetLen = this.screenLock.pinLength();
+    const next = (this.unlockPinEntry() + digit).slice(0, targetLen);
+    this.unlockPinEntry.set(next);
+    this.unlockError.set('');
+    if (next.length === targetLen) {
+      const res = this.screenLock.unlock(next);
+      if (res.ok) {
+        this.unlockPinEntry.set('');
+        this.unlockError.set('');
+      } else if (res.forceLogout) {
+        void this.router.navigateByUrl('/login');
+      } else {
+        this.unlockPinEntry.set('');
+        this.unlockError.set(res.error ?? 'Hatalı PIN kodu.');
+      }
+    }
+  }
+
+  backspaceUnlockPin(): void {
+    this.unlockPinEntry.update((v) => v.slice(0, -1));
+    this.unlockError.set('');
+  }
+
+  clearUnlockPin(): void {
+    this.unlockPinEntry.set('');
+    this.unlockError.set('');
   }
 
   runQuickAction(kind: 'client-new' | 'plan' | 'measurement' | 'consultation'): void {

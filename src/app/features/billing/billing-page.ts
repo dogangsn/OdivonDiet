@@ -117,6 +117,20 @@ interface Checkout {
             >
               Klinik Paket (5 Koltuk · Sınırsız)
             </button>
+            <button
+              type="button"
+              class="rounded-xl border border-violet-300 bg-white px-3 py-1.5 text-xs font-extrabold text-violet-700 hover:bg-violet-50 dark:border-violet-700 dark:bg-slate-900 dark:text-violet-300"
+              (click)="stepDays(1)"
+            >
+              −1 Gün Düşür
+            </button>
+            <button
+              type="button"
+              class="rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-xs font-extrabold text-amber-800 hover:bg-amber-50 dark:border-amber-700 dark:bg-slate-900 dark:text-amber-300"
+              (click)="stepDays(7)"
+            >
+              −7 Gün Düşür
+            </button>
             @if (subs.sandboxOverride()) {
               <button
                 type="button"
@@ -192,8 +206,25 @@ interface Checkout {
             } @else if (s.status === 'active') {
               <p class="mt-1 text-sm text-slate-500">
                 Sonraki yenileme
-                {{ s.subscription.currentPeriodEnd | date: 'd MMMM y' }}
+                <strong class="text-slate-900 dark:text-white">{{
+                  s.subscription.currentPeriodEnd | date: 'd MMMM y'
+                }}</strong>
+                · <strong class="tabular">{{ s.daysLeft }} gün</strong> kaldı
               </p>
+              <div
+                class="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                role="progressbar"
+                aria-label="Abonelik dönemi kalan süre"
+                [attr.aria-valuenow]="s.trialUsedPct | number: '1.0-0'"
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <div
+                  class="h-full rounded-full"
+                  [class]="s.daysLeft <= 3 ? 'bg-amber-500' : 'bg-emerald-600'"
+                  [style.width.%]="s.trialUsedPct"
+                ></div>
+              </div>
             }
             @if (s.subscription.requestedPlan; as requested) {
               <div
@@ -228,6 +259,40 @@ interface Checkout {
               </dd>
             </div>
           </dl>
+
+          <div class="border-t border-slate-100 pt-4 md:col-span-2 dark:border-slate-800">
+            <span class="odv-eyebrow">Aktif Paket Maddeleri & Canlı Yetki Kontrolü ({{ s.plan.name }})</span>
+            <div class="mt-2 grid gap-2 text-xs sm:grid-cols-2 lg:grid-cols-5">
+              <div class="rounded-xl border border-slate-200/80 p-2.5 dark:border-slate-800">
+                <span class="block text-[11px] text-slate-500">1. Danışan Limiti</span>
+                <strong class="text-emerald-700 dark:text-emerald-300">
+                  {{ s.plan.clientLimit ? s.plan.clientLimit + ' aktif danışan' : 'Sınırsız danışan' }}
+                </strong>
+              </div>
+              <div class="rounded-xl border border-slate-200/80 p-2.5 dark:border-slate-800">
+                <span class="block text-[11px] text-slate-500">2. Ekip / Koltuk Sayısı</span>
+                <strong class="text-emerald-700 dark:text-emerald-300">{{ s.plan.seats }} diyetisyen hesabı</strong>
+              </div>
+              <div class="rounded-xl border border-slate-200/80 p-2.5 dark:border-slate-800">
+                <span class="block text-[11px] text-slate-500">3. Danışan Portalı</span>
+                <strong [class]="subs.canUsePortal() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600'">
+                  {{ subs.canUsePortal() ? '✓ Açık (Mesaj, Görev, Talep)' : '🔒 Kilitli (Pro/Klinik Gerekli)' }}
+                </strong>
+              </div>
+              <div class="rounded-xl border border-slate-200/80 p-2.5 dark:border-slate-800">
+                <span class="block text-[11px] text-slate-500">4. Gelişmiş Rapor & PDF</span>
+                <strong [class]="subs.canUseAdvancedReports() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600'">
+                  {{ subs.canUseAdvancedReports() ? '✓ Açık (PDF & Başarı Kartı)' : '🔒 Kilitli (Pro/Klinik Gerekli)' }}
+                </strong>
+              </div>
+              <div class="rounded-xl border border-slate-200/80 p-2.5 dark:border-slate-800">
+                <span class="block text-[11px] text-slate-500">5. Klinik Rapor & Veri Aktarımı</span>
+                <strong [class]="subs.canUseClinicFeatures() ? 'text-emerald-700 dark:text-emerald-300' : 'text-rose-600'">
+                  {{ subs.canUseClinicFeatures() ? '✓ Açık (Klinik & JSON Aktarım)' : '🔒 Kilitli (Klinik Paket Gerekli)' }}
+                </strong>
+              </div>
+            </div>
+          </div>
         </section>
       }
 
@@ -312,7 +377,7 @@ interface Checkout {
                 type="button"
                 class="mt-6 w-full justify-center"
                 [class]="plan.highlight ? 'odv-btn-primary' : 'odv-btn-secondary'"
-                [disabled]="subs.isSample() || isRequested(plan)"
+                [disabled]="isRequested(plan)"
                 (click)="choose(plan)"
               >
                 {{ buttonLabel(plan) }}
@@ -597,6 +662,9 @@ export class BillingPage {
   }
 
   async choose(plan: Plan): Promise<void> {
+    if (this.subs.isSample()) {
+      this.subs.simulateScenario('trial_14');
+    }
     const limit = plan.clientLimit;
     if (limit !== null && this.activeClients() > limit) {
       this.notify.warning(
@@ -655,6 +723,23 @@ export class BillingPage {
       this.notify.warning('Son 2 gün deneme uyarısı aktif', 'Sayaç turuncu uyarı moduna geçti.');
     } else if (scenario === 'trial_14') {
       this.notify.info('14 günlük deneme sayacı başlatıldı', '');
+    }
+  }
+
+  stepDays(days: number): void {
+    this.subs.advanceDays(days);
+    const s = this.subs.state();
+    if (!s) return;
+    if (s.expired) {
+      this.notify.warning(
+        'Abonelik süresi doldu (0 gün kaldı)',
+        'Süre bittiği için Abonelik ve Ayarlar dışındaki ekranlar otomatik kilitlendi.',
+      );
+    } else {
+      this.notify.info(
+        `Süre ${days} gün düşürüldü`,
+        `Kalan abonelik süresi: ${s.daysLeft} gün.`,
+      );
     }
   }
 }

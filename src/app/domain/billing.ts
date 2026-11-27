@@ -142,14 +142,22 @@ export function subscriptionState(subscription: Subscription, now: Date): Subscr
   const trialTotal =
     new Date(subscription.trialEndsAt).getTime() - new Date(subscription.trialStartedAt).getTime();
   const trialUsed = now.getTime() - new Date(subscription.trialStartedAt).getTime();
+  const periodDays = subscription.cycle === 'yearly' ? 365 : 30;
+  const daysLeft = Math.max(0, Math.ceil(msLeft / DAY_MS));
+  const usedPct =
+    status === 'active'
+      ? Math.min(100, Math.max(0, ((periodDays - daysLeft) / periodDays) * 100))
+      : trialTotal > 0
+        ? Math.min(100, Math.max(0, (trialUsed / trialTotal) * 100))
+        : 100;
   return {
     subscription,
     plan: planById(subscription.plan),
     status,
     trialing: status === 'trialing',
     expired: status === 'expired',
-    daysLeft: Math.max(0, Math.ceil(msLeft / DAY_MS)),
-    trialUsedPct: trialTotal > 0 ? Math.min(100, Math.max(0, (trialUsed / trialTotal) * 100)) : 100,
+    daysLeft,
+    trialUsedPct: usedPct,
   };
 }
 
