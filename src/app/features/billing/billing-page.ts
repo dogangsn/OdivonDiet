@@ -559,15 +559,16 @@ export class BillingPage {
 
   constructor() {
     const params = this.route.snapshot.queryParamMap;
-    const oid = params.get('oid');
-    const result = params.get('payment');
+    // MainAPI sends the buyer back to /subscription-result?paymentSession=…&status=…
+    const sessionId = params.get('paymentSession');
+    const result = params.get('status');
     // PayTR opens the return URL inside its iFrame; continue in the main window.
-    if (oid && result && window.top && window.top !== window.self) {
+    if (sessionId && window.top && window.top !== window.self) {
       window.top.location.href = window.location.href;
       return;
     }
     void this.payments.checkEnabled();
-    if (oid && result) void this.handleReturn(oid, result);
+    if (sessionId) void this.handleReturn(sessionId, result ?? 'pending');
   }
 
   total(plan: Plan, cycle: BillingCycle): string {
@@ -615,31 +616,37 @@ export class BillingPage {
     }
   }
 
-  private async handleReturn(oid: string, result: string): Promise<void> {
-    void this.router.navigate([], { queryParams: {}, replaceUrl: true });
-    if (result !== 'ok') {
-      this.notify.error(
-        'Ödeme tamamlanmadı',
-        'Kartınızdan çekim yapılmadı. Tekrar deneyebilirsiniz.',
-      );
+  private async handleReturn(sessionId: string, result: string): Promise<void> {
+    void this.router.navigate(['/billing'], { queryParams: {}, replaceUrl: true });
+    if (result === 'failed' || result === 'error') {
+      this.notify.error('Ödeme tamamlanmadı', 'Kartınızdan çekim yapılmadı. Tekrar deneyebilirsiniz.');
       return;
     }
-    // PayTR may confirm a few seconds after the redirect.
-    for (let attempt = 0; attempt < 5; attempt++) {
+    // PayTR notifies MainAPI a few seconds after the buyer returns.
+    for (let attempt = 0; attempt < 8; attempt++) {
       try {
-        const status = await this.payments.status(oid);
+        const status = await this.payments.status(sessionId);
         if (status.paid) {
-          this.subs.activatePaid(status.plan, status.cycle, oid);
-          this.notify.success(
-            'Ödemeniz alındı',
-            `${planById(status.plan).name} paketiniz aktifleştirildi. Teşekkürler!`,
-          );
+          await this.subs.reload();
+          if (status.mode === 'sandbox') {
+            this.notify.warning(
+              'Test ödemesi başarılı',
+              'PayTR TEST modunda alınan ödeme paketi aktifleştirmez. Canlı moda geçince gerçek ödemeler paketi açar.',
+            );
+            return;
+          }
+          const name = status.plan ? planById(status.plan).name : 'Seçtiğiniz';
+          this.notify.success('Ödemeniz alındı', `${name} paketiniz aktifleştirildi. Teşekkürler!`);
+          return;
+        }
+        if (!status.pending) {
+          this.notify.error('Ödeme tamamlanmadı', status.message ?? 'Kartınızdan çekim yapılmadı.');
           return;
         }
       } catch {
         // retry below
       }
-      await new Promise((resolve) => setTimeout(resolve, 2000));
+      await new Promise((resolve) => setTimeout(resolve, 2500));
     }
     this.notify.warning(
       'Ödeme onayı bekleniyor',

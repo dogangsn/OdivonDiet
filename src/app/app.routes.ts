@@ -1,8 +1,20 @@
-import { Routes } from '@angular/router';
+import { inject } from '@angular/core';
+import { Router, Routes } from '@angular/router';
 import { landingGuard, roleGuard } from './core/auth/auth.guard';
 import { subscriptionGuard } from './core/billing/subscription.guard';
 
 export const routes: Routes = [
+  {
+    // MainAPI's PayTR return page (also loaded inside the PayTR iFrame): continue on /billing.
+    path: 'subscription-result',
+    redirectTo: ({ queryParams }) => {
+      if (typeof window !== 'undefined' && window.top && window.top !== window.self) {
+        window.top.location.href = window.location.href;
+      }
+      const router = inject(Router);
+      return router.createUrlTree(['/billing'], { queryParams });
+    },
+  },
   {
     path: '',
     pathMatch: 'full',
