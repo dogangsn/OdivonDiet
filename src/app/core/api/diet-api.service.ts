@@ -2,7 +2,6 @@ import { HttpClient } from '@angular/common/http';
 import { Injectable, inject } from '@angular/core';
 import { Observable, catchError, map, of } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import type { Subscription } from '../../domain/billing';
 import type { DietData } from '../data/diet-store';
 import type { PortalData } from '../data/portal-store';
 import { PORTAL_API } from './portal-contract';
@@ -166,21 +165,6 @@ export class DietApiService {
     return this.http
       .post<AttachmentUploadTicket>(`${this.baseUrl}/attachments`, input)
       .pipe(catchError(() => of(null)));
-  }
-
-  /** Fetches the clinic's SaaS subscription state from MainAPI. */
-  fetchSubscription(): Observable<Subscription | null> {
-    return this.http
-      .get<Subscription>(`${this.baseUrl}/subscription`)
-      .pipe(catchError(() => of(null)));
-  }
-
-  /** Persists subscription changes (trial, plan request, or confirmed PayTR payment) to MainAPI. */
-  syncSubscription(subscription: Subscription): Observable<boolean> {
-    return this.http.put(`${this.baseUrl}/subscription`, subscription).pipe(
-      map(() => true),
-      catchError(() => of(false)),
-    );
   }
 
   /** Saves clinic profile & notification preferences to MainAPI. */

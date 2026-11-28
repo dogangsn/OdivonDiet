@@ -1,4 +1,7 @@
 import {
+  mainApiPlanId,
+  planFromMainApi,
+  subscriptionFromMainApi,
   applyPayment,
   PLANS,
   TRIAL_DAYS,
@@ -57,5 +60,56 @@ describe('billing', () => {
     const renewed = applyPayment(paid, 'pro', 'yearly', 'ODPY2', now);
     expect(renewed.currentPeriodEnd).toBe(new Date('2027-12-10T10:00:00Z').toISOString());
     expect(subscriptionState(renewed, now).status).toBe('active');
+  });
+});
+
+describe('MainAPI subscription mapping', () => {
+  const now = new Date('2026-11-28T12:00:00Z');
+
+  it('maps a server trial to the Profesyonel trial', () => {
+    const sub = subscriptionFromMainApi(
+      {
+        membershipStatus: 'trial',
+        subscriptionEndsAt: '2026-12-05T12:00:00Z',
+        trialEndsAt: '2026-12-05T12:00:00Z',
+      },
+      now,
+    );
+    const state = subscriptionState(sub, now);
+    expect(state.trialing).toBe(true);
+    expect(state.plan.id).toBe('pro');
+    expect(state.daysLeft).toBe(7);
+  });
+
+  it('maps a paid enterprise plan to Klinik and keeps it open through grace', () => {
+    const sub = subscriptionFromMainApi(
+      {
+        membershipStatus: 'active',
+        subscriptionEndsAt: '2026-11-27T12:00:00Z',
+        graceEndsAt: '2026-11-30T12:00:00Z',
+        planId: 'enterprise',
+        billingCycle: 'yearly',
+      },
+      now,
+    );
+    const state = subscriptionState(sub, now);
+    expect(state.status).toBe('active');
+    expect(state.plan.id).toBe('clinic');
+    expect(sub.cycle).toBe('yearly');
+  });
+
+  it('locks an expired account and maps plan ids both ways', () => {
+    const sub = subscriptionFromMainApi(
+      {
+        membershipStatus: 'expired',
+        subscriptionEndsAt: null,
+        trialEndsAt: '2026-11-20T00:00:00Z',
+      },
+      now,
+    );
+    expect(subscriptionState(sub, now).expired).toBe(true);
+    expect(mainApiPlanId('clinic')).toBe('enterprise');
+    expect(planFromMainApi('starter')).toBe('starter');
+    expect(planFromMainApi('apm_premium')).toBeNull();
   });
 });

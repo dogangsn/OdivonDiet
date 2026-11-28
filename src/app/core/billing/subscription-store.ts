@@ -3,12 +3,14 @@ import { Injectable, computed, effect, inject, signal, untracked } from '@angula
 import { environment } from '../../../environments/environment';
 import {
   BillingCycle,
+  MainApiBillingStatus,
   PlanId,
   Subscription,
   SubscriptionState,
   applyPayment,
   canAddClient,
   createTrial,
+  subscriptionFromMainApi,
   subscriptionState,
 } from '../../domain/billing';
 import { AuthStore } from '../auth/auth-store';
@@ -17,11 +19,9 @@ import { SAMPLE_WORKSPACE, isSampleSession, workspaceKeyFor } from '../data/work
 const PREFIX = 'odivon:sub:';
 
 /**
- * The dietitian's SaaS subscription. A new workspace starts a 14-day trial of the
- * Profesyonel package the first time it is opened (right after e-mail verification).
- *
- * Kept in local storage until MainAPI owns billing; `requestPlan` is the seam where the
- * payment provider's checkout will go.
+ * The dietitian's SaaS subscription. MainAPI owns it (`/diet/saas-billing/status`: the 14-day
+ * trial set at registration, and the paid period written after a verified PayTR payment); local
+ * storage only caches the last answer so the panel opens without waiting.
  */
 @Injectable({ providedIn: 'root' })
 export class SubscriptionStore {
@@ -245,7 +245,7 @@ export class SubscriptionStore {
     this.pullRemoteSubscription(owner);
   }
 
-  private save(subscription: Subscription, owner = this.owner(), pushRemote = true): void {
+  private save(subscription: Subscription, owner = this.owner()): void {
     if (!owner) return;
     try {
       localStorage.setItem(PREFIX + owner, JSON.stringify(subscription));
@@ -253,28 +253,45 @@ export class SubscriptionStore {
       // keep it in memory
     }
     this.subscription.set(subscription);
-    if (pushRemote) {
-      this.pushRemoteSubscription(subscription);
+  }
+
+  /** Re-reads the subscription from MainAPI (after a payment). */
+  reload(): Promise<void> {
+    const owner = this.owner();
+    return owner ? this.pullRemoteSubscription(owner) : Promise.resolve();
+  }
+
+  private pullRemoteSubscription(owner: string): Promise<void> {
+    const session = untracked(this.auth.session);
+    if (!this.http || !session || session.demo || owner === SAMPLE_WORKSPACE) {
+      return Promise.resolve();
     }
-  }
-
-  private pullRemoteSubscription(owner: string): void {
-    const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || owner === SAMPLE_WORKSPACE) return;
-    this.http.get<Subscription>(`${environment.apiBaseUrl}/diet/subscription`).subscribe({
-      next: (remote) => {
-        if (!remote || this.owner() !== owner) return;
-        this.save(remote, owner, false);
-      },
-      error: () => {},
+    return new Promise((resolve) => {
+      this.http!.get<{ data?: MainApiBillingStatus }>(
+        `${environment.apiBaseUrl}/diet/saas-billing/status`,
+      ).subscribe({
+        next: (raw) => {
+          const remote = raw?.data ?? (raw as unknown as MainApiBillingStatus);
+          if (remote?.membershipStatus && this.owner() === owner) {
+            const current = this.subscription();
+            const next = subscriptionFromMainApi(remote, new Date());
+            // A package request made while online payment was off stays until it is paid.
+            this.save(
+              current?.requestedPlan && next.status !== 'active'
+                ? {
+                    ...next,
+                    requestedPlan: current.requestedPlan,
+                    requestedCycle: current.requestedCycle,
+                    requestedAt: current.requestedAt,
+                  }
+                : next,
+              owner,
+            );
+          }
+          resolve();
+        },
+        error: () => resolve(),
+      });
     });
-  }
-
-  private pushRemoteSubscription(subscription: Subscription): void {
-    const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo) return;
-    this.http
-      .put(`${environment.apiBaseUrl}/diet/subscription`, subscription)
-      .subscribe({ error: () => {} });
   }
 }

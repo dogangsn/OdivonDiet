@@ -119,6 +119,51 @@ function localDayStamp(d: Date): number {
   return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
 }
 
+/** MainAPI sells the shared Odivon plan ids; the Klinik package is its `enterprise` plan. */
+export function mainApiPlanId(id: PlanId): string {
+  return id === 'clinic' ? 'enterprise' : id;
+}
+
+export function planFromMainApi(id: string): PlanId | null {
+  if (id === 'enterprise' || id === 'clinic') return 'clinic';
+  return id === 'starter' || id === 'pro' ? id : null;
+}
+
+/** `GET /diet/saas-billing/status` of MainAPI. */
+export interface MainApiBillingStatus {
+  readonly membershipStatus: 'trial' | 'active' | 'expired' | 'cancelled' | string;
+  readonly subscriptionEndsAt: string | null;
+  readonly graceEndsAt?: string | null;
+  readonly trialEndsAt?: string | null;
+  readonly planId?: string | null;
+  readonly billingCycle?: string | null;
+}
+
+/** The server's subscription state in the shape the panel works with. */
+export function subscriptionFromMainApi(remote: MainApiBillingStatus, now: Date): Subscription {
+  const trialEndsAt =
+    remote.trialEndsAt ??
+    (remote.membershipStatus === 'trial' ? remote.subscriptionEndsAt : null) ??
+    now.toISOString();
+  const trialStartedAt = new Date(
+    new Date(trialEndsAt).getTime() - TRIAL_DAYS * DAY_MS,
+  ).toISOString();
+  const cycle: BillingCycle = remote.billingCycle === 'yearly' ? 'yearly' : 'monthly';
+  const paid = remote.membershipStatus === 'active' && Boolean(remote.subscriptionEndsAt);
+  return {
+    plan: paid ? (planFromMainApi(remote.planId ?? '') ?? TRIAL_PLAN) : TRIAL_PLAN,
+    status: paid ? 'active' : remote.membershipStatus === 'trial' ? 'trialing' : 'expired',
+    cycle,
+    trialStartedAt,
+    trialEndsAt,
+    // The API keeps a paid account open through its grace days; the panel does the same.
+    currentPeriodEnd: paid ? (remote.graceEndsAt ?? remote.subscriptionEndsAt) : null,
+    requestedPlan: null,
+    requestedCycle: null,
+    requestedAt: null,
+  };
+}
+
 export function planById(id: PlanId): Plan {
   return PLANS.find((p) => p.id === id) ?? PLANS[1];
 }
@@ -152,15 +197,13 @@ export function subscriptionState(subscription: Subscription, now: Date): Subscr
         ? 'trialing'
         : 'expired';
 
-  const totalDays =
-    status === 'active' ? (subscription.cycle === 'yearly' ? 365 : 30) : TRIAL_DAYS;
+  const totalDays = status === 'active' ? (subscription.cycle === 'yearly' ? 365 : 30) : TRIAL_DAYS;
 
   // Calendar-day aware countdown: as soon as the local calendar date advances (e.g. Nov 27 -> Nov 28),
   // the remaining day count drops immediately by 1 instead of waiting for the exact late-night hour.
   const calendarDiffDays = Math.round((localDayStamp(endDate) - localDayStamp(now)) / DAY_MS);
   const exactCeilDays = Math.ceil(msLeft / DAY_MS);
-  const daysLeft =
-    msLeft <= 0 ? 0 : Math.max(1, Math.min(calendarDiffDays, exactCeilDays));
+  const daysLeft = msLeft <= 0 ? 0 : Math.max(1, Math.min(calendarDiffDays, exactCeilDays));
   const hoursLeft = msLeft <= 0 ? 0 : Math.max(0, Math.floor((msLeft % DAY_MS) / HOUR_MS));
   const daysUsed = Math.min(totalDays, Math.max(0, totalDays - daysLeft));
 
