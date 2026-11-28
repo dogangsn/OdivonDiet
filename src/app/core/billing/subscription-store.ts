@@ -57,6 +57,10 @@ export class SubscriptionStore {
     });
     if (typeof window !== 'undefined') {
       setInterval(() => this.now.set(new Date()), 60_000);
+      window.addEventListener('focus', () => this.now.set(new Date()));
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') this.now.set(new Date());
+      });
     }
   }
 
@@ -92,19 +96,28 @@ export class SubscriptionStore {
 
   /**
    * Simulates the passage of time by shifting the active trial or subscription end date back
-   * by `days` days so the clinic owner can watch `daysLeft` count down day-by-day to 0.
+   * by `days` days and persisting it so the countdown stays updated across page reloads.
    */
   advanceDays(days: number): void {
     const dayMs = 86_400_000;
-    const base = this.sandboxOverride() ?? this.subscription() ?? createTrial(this.now());
+    const now = new Date();
+    this.now.set(now);
+    const base = this.sandboxOverride() ?? this.subscription() ?? createTrial(now);
     const shiftIso = (iso: string | null) =>
       iso ? new Date(new Date(iso).getTime() - days * dayMs).toISOString() : null;
-    this.sandboxOverride.set({
+    const updated: Subscription = {
       ...base,
       trialStartedAt: shiftIso(base.trialStartedAt) ?? base.trialStartedAt,
       trialEndsAt: shiftIso(base.trialEndsAt) ?? base.trialEndsAt,
       currentPeriodEnd: shiftIso(base.currentPeriodEnd),
-    });
+    };
+    const owner = this.owner();
+    if (owner) {
+      this.sandboxOverride.set(null);
+      this.save(updated, owner);
+    } else {
+      this.sandboxOverride.set(updated);
+    }
   }
 
   /** Returns whether a route path is locked by subscription expiry or package tier (`starter` portal lock). */
@@ -127,19 +140,30 @@ export class SubscriptionStore {
     scenario: 'trial_14' | 'trial_2' | 'expired' | 'starter_active' | 'clinic_active' | 'reset',
   ): void {
     const now = new Date();
+    this.now.set(now);
     const dayMs = 86_400_000;
+    const owner = this.owner();
+    const apply = (sub: Subscription) => {
+      if (owner) {
+        this.sandboxOverride.set(null);
+        this.save(sub, owner);
+      } else {
+        this.sandboxOverride.set(sub);
+      }
+    };
     if (scenario === 'reset') {
       this.sandboxOverride.set(null);
+      if (owner) this.save(createTrial(now), owner);
       return;
     }
     if (scenario === 'trial_14') {
-      this.sandboxOverride.set(createTrial(now));
+      apply(createTrial(now));
       return;
     }
     if (scenario === 'trial_2') {
       const start = new Date(now.getTime() - 12 * dayMs);
       const end = new Date(now.getTime() + 2 * dayMs);
-      this.sandboxOverride.set({
+      apply({
         ...createTrial(start),
         trialStartedAt: start.toISOString(),
         trialEndsAt: end.toISOString(),
@@ -149,7 +173,7 @@ export class SubscriptionStore {
     if (scenario === 'expired') {
       const start = new Date(now.getTime() - 16 * dayMs);
       const end = new Date(now.getTime() - 2 * dayMs);
-      this.sandboxOverride.set({
+      apply({
         ...createTrial(start),
         trialStartedAt: start.toISOString(),
         trialEndsAt: end.toISOString(),
@@ -157,15 +181,11 @@ export class SubscriptionStore {
       return;
     }
     if (scenario === 'starter_active') {
-      this.sandboxOverride.set(
-        applyPayment(createTrial(now), 'starter', 'monthly', 'SIM-STARTER', now),
-      );
+      apply(applyPayment(createTrial(now), 'starter', 'monthly', 'SIM-STARTER', now));
       return;
     }
     if (scenario === 'clinic_active') {
-      this.sandboxOverride.set(
-        applyPayment(createTrial(now), 'clinic', 'yearly', 'SIM-CLINIC', now),
-      );
+      apply(applyPayment(createTrial(now), 'clinic', 'yearly', 'SIM-CLINIC', now));
     }
   }
 

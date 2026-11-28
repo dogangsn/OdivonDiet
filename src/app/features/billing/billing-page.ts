@@ -183,11 +183,16 @@ interface Checkout {
             </div>
             @if (s.trialing) {
               <p class="mt-1 text-sm text-slate-500">
-                Deneme
+                Başlangıç:
+                <strong class="text-slate-700 dark:text-slate-200">{{
+                  s.subscription.trialStartedAt | date: 'd MMM y'
+                }}</strong>
+                · Bitiş:
                 <strong class="text-slate-900 dark:text-white">{{
                   s.subscription.trialEndsAt | date: 'd MMMM y'
                 }}</strong>
-                tarihinde bitiyor · <strong class="tabular">{{ s.daysLeft }} gün</strong> kaldı
+                · <strong class="tabular text-violet-700 dark:text-violet-300">{{ s.daysLeft }} gün {{ s.hoursLeft }} saat</strong> kaldı
+                <span class="text-xs text-slate-400">({{ s.daysUsed }} / {{ s.totalDays }} gün kullanıldı)</span>
               </p>
               <div
                 class="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
@@ -198,7 +203,7 @@ interface Checkout {
                 aria-valuemax="100"
               >
                 <div
-                  class="h-full rounded-full"
+                  class="h-full rounded-full transition-all duration-300"
                   [class]="s.daysLeft <= 3 ? 'bg-amber-500' : 'bg-violet-600'"
                   [style.width.%]="s.trialUsedPct"
                 ></div>
@@ -209,7 +214,8 @@ interface Checkout {
                 <strong class="text-slate-900 dark:text-white">{{
                   s.subscription.currentPeriodEnd | date: 'd MMMM y'
                 }}</strong>
-                · <strong class="tabular">{{ s.daysLeft }} gün</strong> kaldı
+                · <strong class="tabular text-emerald-700 dark:text-emerald-300">{{ s.daysLeft }} gün {{ s.hoursLeft }} saat</strong> kaldı
+                <span class="text-xs text-slate-400">({{ s.daysUsed }} / {{ s.totalDays }} gün kullanıldı)</span>
               </p>
               <div
                 class="mt-3 h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"

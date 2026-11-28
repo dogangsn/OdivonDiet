@@ -100,13 +100,24 @@ export interface SubscriptionState {
   readonly status: SubscriptionStatus;
   readonly trialing: boolean;
   readonly expired: boolean;
-  /** Whole days left in the trial or paid period (0 once it ended). */
+  /** Whole calendar days left in the trial or paid period (0 once it ended). */
   readonly daysLeft: number;
-  /** 0–100, how much of the trial has been used. */
+  /** Additional hours left within the current day (0–23). */
+  readonly hoursLeft: number;
+  /** Days already used in the current trial or billing period. */
+  readonly daysUsed: number;
+  /** Total days in the current trial (14) or billing period (30 / 365). */
+  readonly totalDays: number;
+  /** 0–100, how much of the trial or billing period has been used. */
   readonly trialUsedPct: number;
 }
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
+
+function localDayStamp(d: Date): number {
+  return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+}
 
 export function planById(id: PlanId): Plan {
   return PLANS.find((p) => p.id === id) ?? PLANS[1];
@@ -128,28 +139,41 @@ export function createTrial(now: Date): Subscription {
 
 /** Works out the live status: a trial or paid period that has passed counts as expired. */
 export function subscriptionState(subscription: Subscription, now: Date): SubscriptionState {
-  const end =
+  const endIso =
     subscription.status === 'active' && subscription.currentPeriodEnd
       ? subscription.currentPeriodEnd
       : subscription.trialEndsAt;
-  const msLeft = new Date(end).getTime() - now.getTime();
+  const endDate = new Date(endIso);
+  const msLeft = endDate.getTime() - now.getTime();
   const status: SubscriptionStatus =
     subscription.status === 'active' && msLeft > 0
       ? 'active'
       : subscription.status === 'trialing' && msLeft > 0
         ? 'trialing'
         : 'expired';
+
+  const totalDays =
+    status === 'active' ? (subscription.cycle === 'yearly' ? 365 : 30) : TRIAL_DAYS;
+
+  // Calendar-day aware countdown: as soon as the local calendar date advances (e.g. Nov 27 -> Nov 28),
+  // the remaining day count drops immediately by 1 instead of waiting for the exact late-night hour.
+  const calendarDiffDays = Math.round((localDayStamp(endDate) - localDayStamp(now)) / DAY_MS);
+  const exactCeilDays = Math.ceil(msLeft / DAY_MS);
+  const daysLeft =
+    msLeft <= 0 ? 0 : Math.max(1, Math.min(calendarDiffDays, exactCeilDays));
+  const hoursLeft = msLeft <= 0 ? 0 : Math.max(0, Math.floor((msLeft % DAY_MS) / HOUR_MS));
+  const daysUsed = Math.min(totalDays, Math.max(0, totalDays - daysLeft));
+
   const trialTotal =
     new Date(subscription.trialEndsAt).getTime() - new Date(subscription.trialStartedAt).getTime();
   const trialUsed = now.getTime() - new Date(subscription.trialStartedAt).getTime();
-  const periodDays = subscription.cycle === 'yearly' ? 365 : 30;
-  const daysLeft = Math.max(0, Math.ceil(msLeft / DAY_MS));
+  const timePct = trialTotal > 0 ? (trialUsed / trialTotal) * 100 : 100;
+  const dayPct = totalDays > 0 ? (daysUsed / totalDays) * 100 : 100;
   const usedPct =
-    status === 'active'
-      ? Math.min(100, Math.max(0, ((periodDays - daysLeft) / periodDays) * 100))
-      : trialTotal > 0
-        ? Math.min(100, Math.max(0, (trialUsed / trialTotal) * 100))
-        : 100;
+    status === 'expired'
+      ? 100
+      : Math.min(100, Math.max(0, status === 'active' ? dayPct : Math.max(timePct, dayPct)));
+
   return {
     subscription,
     plan: planById(subscription.plan),
@@ -157,6 +181,9 @@ export function subscriptionState(subscription: Subscription, now: Date): Subscr
     trialing: status === 'trialing',
     expired: status === 'expired',
     daysLeft,
+    hoursLeft,
+    daysUsed,
+    totalDays,
     trialUsedPct: usedPct,
   };
 }

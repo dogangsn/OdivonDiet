@@ -5,8 +5,9 @@ import { BUILD_INFO } from './build-info';
 export const BUILD_STORAGE_KEY = 'odivon:build';
 /** Sürüm geçişinden sonra login sayfasında gösterilecek bilgi notu. */
 export const UPDATED_FLAG_KEY = 'odivon:updated-to';
-/** Sürüm değişse bile korunacak kullanıcı tercihleri. */
-const PRESERVED_KEYS = ['odivon:theme', 'odivon:preferred_lang'];
+/** Sürüm değişse bile korunacak kullanıcı tercihleri ve abonelik/çalışma alanı kayıtları. */
+const PRESERVED_KEYS = ['odivon:theme', 'odivon:preferred_lang', 'odivon:staff', 'odivon:screen-lock', 'odivon:leads'];
+const PRESERVED_PREFIXES = ['odivon:sub:', 'odivon:ws:'];
 
 /** Bu domaine ait tüm çerezleri (path ve domain varyasyonlarıyla) siler. */
 export function clearCookies(doc: Document = document): void {
@@ -25,12 +26,23 @@ export function clearCookies(doc: Document = document): void {
   }
 }
 
-/** Oturum, çerez ve önbellekleri temizler; tema/dil tercihlerini korur. */
+/** Oturum, çerez ve önbellekleri temizler; tema/dil tercihlerini ve abonelik süresini korur. */
 export function clearClientState(): void {
   try {
-    const keep = PRESERVED_KEYS.map((key) => [key, localStorage.getItem(key)] as const);
+    const keep: Array<readonly [string, string]> = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const key = localStorage.key(i);
+      if (!key) continue;
+      if (
+        PRESERVED_KEYS.includes(key) ||
+        PRESERVED_PREFIXES.some((prefix) => key.startsWith(prefix))
+      ) {
+        const val = localStorage.getItem(key);
+        if (val !== null) keep.push([key, val] as const);
+      }
+    }
     localStorage.clear();
-    for (const [key, value] of keep) if (value !== null) localStorage.setItem(key, value);
+    for (const [key, value] of keep) localStorage.setItem(key, value);
   } catch {}
   try {
     sessionStorage.clear();
