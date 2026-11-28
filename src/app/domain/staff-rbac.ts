@@ -40,6 +40,7 @@ export const STAFF_ROLES: readonly StaffRoleDefinition[] = [
       '/measurements',
       '/consultations',
       '/reports',
+      '/finance',
       '/messages',
       '/requests',
       '/tasks',
@@ -73,6 +74,7 @@ export const STAFF_ROLES: readonly StaffRoleDefinition[] = [
       '/measurements',
       '/consultations',
       '/reports',
+      '/finance',
       '/messages',
       '/requests',
       '/tasks',
@@ -112,7 +114,7 @@ export const STAFF_ROLES: readonly StaffRoleDefinition[] = [
     badgeTone: 'neutral',
     description:
       'Yeni danışan kabulü, randevu planlama, danışan mesajları ve talepler (Tıbbi veriler, Diyet Planları, Klinik Lab ve Ayarlar kilitli).',
-    allowedPaths: ['/overview', '/clients', '/consultations', '/messages', '/requests', '/tasks'],
+    allowedPaths: ['/overview', '/clients', '/consultations', '/finance', '/messages', '/requests', '/tasks'],
     allowedQuickActions: ['client-new', 'client-edit', 'client-detail', 'consultation', 'task'],
   },
 ];

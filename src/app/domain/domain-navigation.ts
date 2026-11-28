@@ -40,6 +40,7 @@ export const PRODUCT_NAVIGATION: readonly NavigationGroup[] = [
   {
     label: 'Sistem',
     items: [
+      { path: '/finance', icon: 'payments', label: 'Finans & Tahsilat' },
       { path: '/activity', icon: 'history', label: 'Aktiviteler' },
       { path: '/billing', icon: 'workspace_premium', label: 'Abonelik' },
       { path: '/settings', icon: 'settings', label: 'Ayarlar' },

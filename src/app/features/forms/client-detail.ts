@@ -4,6 +4,12 @@ import { Router } from '@angular/router';
 import { SubscriptionStore } from '../../core/billing/subscription-store';
 import { DietStore } from '../../core/data/diet-store';
 import { PortalStore } from '../../core/data/portal-store';
+import {
+  ClientPaymentRecord,
+  FinanceStore,
+  PAYMENT_METHOD_LABELS,
+  PAYMENT_STATUS_LABELS,
+} from '../../core/finance/finance-store';
 import { isoDate } from '../../domain/diet-calc';
 import { PORTAL_ACCESS_LABELS } from '../../domain/portal.models';
 import {
@@ -247,6 +253,128 @@ import { Notify } from '../../core/notify/notify';
           </div>
         </section>
 
+        <section class="odv-card p-5" aria-label="Danışan ödeme geçmişi ve online ödeme linki">
+          <div class="flex flex-wrap items-start justify-between gap-3">
+            <div>
+              <span class="odv-eyebrow">Klinik Tahsilat & Finans</span>
+              <h4 class="odv-section-title text-sm">Ödeme Geçmişi & Online Ödeme Linki</h4>
+              <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
+                <span class="font-semibold text-emerald-600 dark:text-emerald-400">
+                  Tahsil edilen: {{ clientFinance().paidTl | number: '1.0-0' }} ₺
+                </span>
+                <span>·</span>
+                <span
+                  [class.font-semibold]="clientFinance().pendingTl > 0"
+                  [class.text-amber-600]="clientFinance().pendingTl > 0"
+                >
+                  Bekleyen: {{ clientFinance().pendingTl | number: '1.0-0' }} ₺
+                </span>
+              </p>
+            </div>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                type="button"
+                class="odv-btn-primary !min-h-8 !px-3 text-xs"
+                (click)="quickPayLinkOpen.set(!quickPayLinkOpen())"
+              >
+                <span class="material-symbols-rounded !text-base">add_link</span>
+                {{ quickPayLinkOpen() ? 'Vazgeç' : 'Ödeme Linki Hazırla' }}
+              </button>
+              <button
+                type="button"
+                class="odv-btn-soft !min-h-8 !px-3 text-xs"
+                (click)="goToFinance(v.client.id)"
+              >
+                <span class="material-symbols-rounded !text-base">payments</span>
+                Finans Sayfası
+              </button>
+            </div>
+          </div>
+
+          @if (quickPayLinkOpen()) {
+            <div class="mt-4 space-y-3 rounded-xl border border-violet-200 bg-violet-50/40 p-3.5 dark:border-violet-900/60 dark:bg-violet-950/20">
+              <div class="grid gap-2.5 sm:grid-cols-3">
+                <label class="block sm:col-span-2">
+                  <span class="odv-label">Paket / Hizmet Açıklaması</span>
+                  <input
+                    type="text"
+                    class="odv-input text-xs"
+                    [value]="quickPayTitle()"
+                    (input)="quickPayTitle.set($any($event.target).value)"
+                  />
+                </label>
+                <label class="block">
+                  <span class="odv-label">Tutar (₺)</span>
+                  <input
+                    type="number"
+                    min="50"
+                    step="50"
+                    class="odv-input tabular text-xs font-bold"
+                    [value]="quickPayAmountTl()"
+                    (input)="quickPayAmountTl.set(+$any($event.target).value || 0)"
+                  />
+                </label>
+              </div>
+              <div class="flex flex-wrap items-center justify-between gap-2">
+                <span class="text-[11px] text-slate-500">
+                  Link oluşturulduğunda danışan portalı sohbetine de otomatik gönderilir.
+                </span>
+                <button
+                  type="button"
+                  class="odv-btn-primary !min-h-8 !px-3 text-xs"
+                  (click)="createQuickPaymentLink(v.client.id)"
+                >
+                  <span class="material-symbols-rounded !text-sm">send</span>
+                  Link Üret & Portala Gönder
+                </button>
+              </div>
+            </div>
+          }
+
+          <ul class="mt-3 divide-y divide-slate-100 dark:divide-slate-800">
+            @for (pay of clientFinance().records; track pay.id) {
+              <li class="flex flex-wrap items-center justify-between gap-2 py-2.5 text-xs">
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center gap-2">
+                    <strong class="truncate font-bold text-slate-900 dark:text-white">
+                      {{ pay.title }}
+                    </strong>
+                    <span
+                      class="odv-badge"
+                      [class.odv-tone-positive]="pay.status === 'paid'"
+                      [class.odv-tone-warning]="pay.status === 'pending'"
+                      [class.odv-tone-danger]="pay.status === 'overdue'"
+                    >
+                      {{ paymentStatusLabels[pay.status] }}
+                    </span>
+                  </div>
+                  <span class="block text-[11px] text-slate-400">
+                    {{ paymentMethodLabels[pay.method] }} · {{ pay.receiptNo ?? pay.token }} ·
+                    {{ (pay.paidAt ?? pay.createdAt) | date: 'd MMM y' }}
+                  </span>
+                </div>
+                <div class="flex items-center gap-2">
+                  <strong class="tabular text-sm font-extrabold text-slate-900 dark:text-white">
+                    {{ pay.amountTl | number: '1.0-0' }} ₺
+                  </strong>
+                  @if (pay.status !== 'paid') {
+                    <button
+                      type="button"
+                      class="odv-btn-soft !min-h-7 !px-2 text-[11px]"
+                      title="Ödeme linkini kopyala"
+                      (click)="copyClientPayLink(pay)"
+                    >
+                      <span class="material-symbols-rounded !text-sm">content_copy</span>Link
+                    </button>
+                  }
+                </div>
+              </li>
+            } @empty {
+              <li class="py-3 text-xs text-slate-500">Bu danışan için henüz ödeme kaydı bulunmuyor.</li>
+            }
+          </ul>
+        </section>
+
         <section class="odv-card p-5">
           <div class="mb-3 flex items-center justify-between">
             <h4 class="odv-section-title text-sm">Kilo trendi</h4>
@@ -399,9 +527,12 @@ export class ClientDetail {
   private readonly subs = inject(SubscriptionStore);
   private readonly store = inject(DietStore);
   private readonly portal = inject(PortalStore);
+  private readonly finance = inject(FinanceStore);
   private readonly notify = inject(Notify);
   private readonly router = inject(Router);
   readonly accessLabels = PORTAL_ACCESS_LABELS;
+  readonly paymentStatusLabels = PAYMENT_STATUS_LABELS;
+  readonly paymentMethodLabels = PAYMENT_METHOD_LABELS;
   readonly programLabels = PROGRAM_LABELS;
   readonly activityLabels = ACTIVITY_LABELS;
   readonly statusLabels = CLIENT_STATUS_LABELS;
@@ -414,10 +545,16 @@ export class ClientDetail {
   readonly sessionAdherence = signal(5);
   readonly soapNote = signal('');
   readonly soapNextAction = signal('');
+  readonly quickPayLinkOpen = signal(false);
+  readonly quickPayTitle = signal('4 Haftalık Online Diyet & InBody Takip Paketi');
+  readonly quickPayAmountTl = signal(3800);
   readonly view = computed(() => {
     const id = this.qa.state()?.clientId;
     return id ? this.store.view(id) : undefined;
   });
+  readonly clientFinance = computed(() =>
+    this.finance.clientFinanceSummary(this.view()?.client.id ?? ''),
+  );
   readonly trend = computed(() => {
     const v = this.view();
     return v
@@ -465,6 +602,45 @@ export class ClientDetail {
   goToChat(clientId: string): void {
     this.qa.close();
     void this.router.navigate(['/messages'], { queryParams: { client: clientId } });
+  }
+
+  goToFinance(clientId: string): void {
+    this.qa.close();
+    void this.router.navigate(['/finance'], { queryParams: { client: clientId } });
+  }
+
+  createQuickPaymentLink(clientId: string): void {
+    const v = this.view();
+    if (!v || this.quickPayAmountTl() < 50) return;
+    const record = this.finance.createPaymentLink({
+      clientId,
+      clientName: v.fullName,
+      clientEmail: v.client.email,
+      clientPhone: v.client.phone,
+      title: this.quickPayTitle(),
+      amountTl: this.quickPayAmountTl(),
+      installments: 3,
+    });
+    const url = this.finance.paymentUrlFor(record.token);
+    this.portal.sendMessage(
+      clientId,
+      'dietitian',
+      'Uzm. Diyetisyen',
+      `Merhaba ${v.fullName}, "${record.title}" (${record.amountTl} ₺) için güvenli online ödeme bağlantınız hazır: ${url}`,
+    );
+    this.quickPayLinkOpen.set(false);
+    this.notify.success(
+      'Online ödeme linki oluşturuldu ve portala gönderildi',
+      `${record.token} · ${url}`,
+    );
+  }
+
+  async copyClientPayLink(pay: ClientPaymentRecord): Promise<void> {
+    const url = this.finance.paymentUrlFor(pay.token);
+    try {
+      await navigator.clipboard?.writeText(url);
+    } catch {}
+    this.notify.success('Ödeme linki kopyalandı', url);
   }
 
   async invite(): Promise<void> {

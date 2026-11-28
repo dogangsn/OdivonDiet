@@ -181,7 +181,7 @@ import { VersionBadge } from '../shared/ui/version-badge';
                   @if (s.expired) {
                     Süre doldu · paket seçin
                   } @else if (s.trialing) {
-                    Deneme · {{ s.daysLeft }} gün kaldı
+                    Deneme · {{ s.daysLeft }} gün {{ s.hoursLeft }} sa kaldı
                   } @else {
                     {{ s.plan.name }} · {{ s.daysLeft }} gün kaldı
                   }

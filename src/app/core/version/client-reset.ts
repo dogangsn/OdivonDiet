@@ -6,7 +6,15 @@ export const BUILD_STORAGE_KEY = 'odivon:build';
 /** Sürüm geçişinden sonra login sayfasında gösterilecek bilgi notu. */
 export const UPDATED_FLAG_KEY = 'odivon:updated-to';
 /** Sürüm değişse bile korunacak kullanıcı tercihleri ve abonelik/çalışma alanı kayıtları. */
-const PRESERVED_KEYS = ['odivon:theme', 'odivon:preferred_lang', 'odivon:staff', 'odivon:screen-lock', 'odivon:leads'];
+const PRESERVED_KEYS = [
+  'odivon:theme',
+  'odivon:preferred_lang',
+  'odivon:staff',
+  'odivon:screen-lock',
+  'odivon:leads',
+  'odivon:clients-view-mode',
+  'odivon:finance',
+];
 const PRESERVED_PREFIXES = ['odivon:sub:', 'odivon:ws:'];
 
 /** Bu domaine ait tüm çerezleri (path ve domain varyasyonlarıyla) siler. */

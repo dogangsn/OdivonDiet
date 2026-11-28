@@ -1,4 +1,4 @@
-import { Injectable, Injector, computed, inject, signal } from '@angular/core';
+import { Injectable, Injector, computed, effect, inject, signal, untracked } from '@angular/core';
 import type { UserRole } from '../../domain/portal.models';
 import {
   ClinicStaffMember,
@@ -27,6 +27,8 @@ export interface AppSession {
   readonly sample?: boolean;
   /** Only for members without Firebase: the dietitian workspace the client belongs to. */
   readonly workspace?: string;
+  /** ISO timestamp when this account was originally created (from Firebase Auth metadata or registration). */
+  readonly createdAt?: string;
 }
 
 /** Thrown when a login exists but is not allowed into the chosen area. */
@@ -96,6 +98,25 @@ export class AuthStore {
   );
   readonly homePath = computed(() => HOME_BY_ROLE[this.role() ?? 'dietitian']);
 
+  constructor() {
+    if (this.identity.configured && this.session() && !this.session()?.demo) {
+      void this.identity.initialize();
+    }
+    effect(() => {
+      const fbUser = this.identity.user();
+      const creationTime = fbUser?.metadata?.creationTime;
+      if (!creationTime) return;
+      untracked(() => {
+        const cur = this.session();
+        if (!cur || cur.demo) return;
+        const iso = new Date(creationTime).toISOString();
+        if (cur.createdAt !== iso) {
+          this.persist({ ...cur, createdAt: iso });
+        }
+      });
+    });
+  }
+
   canAccessPath(path: string): boolean {
     if (this.role() === 'member') return path.startsWith('/portal');
     return isPathAllowedForStaffRole(this.staffRole(), path);
@@ -151,6 +172,9 @@ export class AuthStore {
       });
       throw new EmailNotVerifiedError('E-posta adresiniz henüz doğrulanmadı.');
     }
+    const createdAt = user.metadata?.creationTime
+      ? new Date(user.metadata.creationTime).toISOString()
+      : new Date().toISOString();
     this.persist({
       name: user.displayName || email.split('@')[0],
       email,
@@ -159,6 +183,7 @@ export class AuthStore {
       specialty,
       licenseNo,
       role: 'dietitian',
+      createdAt,
     });
   }
 

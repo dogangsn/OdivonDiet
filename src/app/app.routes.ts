@@ -28,6 +28,12 @@ export const routes: Routes = [
       import('./features/checkup/public-checkup-page').then((m) => m.PublicCheckupPage),
   },
   {
+    path: 'pay/:token',
+    title: 'Online Güvenli Ödeme · OdivonDiet',
+    loadComponent: () =>
+      import('./features/finance/payment-checkout-page').then((m) => m.PaymentCheckoutPage),
+  },
+  {
     path: 'login',
     title: 'Diyetisyen girişi · OdivonDiet',
     loadComponent: () => import('./features/auth/auth-page').then((m) => m.AuthPage),
@@ -111,6 +117,11 @@ export const routes: Routes = [
         path: 'reports',
         title: 'Raporlar · OdivonDiet',
         loadComponent: () => import('./features/reports/reports-page').then((m) => m.ReportsPage),
+      },
+      {
+        path: 'finance',
+        title: 'Diyetisyen Finans & Online Ödeme Linkleri · OdivonDiet',
+        loadComponent: () => import('./features/finance/finance-page').then((m) => m.FinancePage),
       },
       {
         path: 'messages',

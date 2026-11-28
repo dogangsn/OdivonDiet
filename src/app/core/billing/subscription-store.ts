@@ -12,6 +12,7 @@ import {
   subscriptionState,
 } from '../../domain/billing';
 import { AuthStore } from '../auth/auth-store';
+import { FirebaseIdentity } from '../auth/firebase-identity';
 import { SAMPLE_WORKSPACE, isSampleSession, workspaceKeyFor } from '../data/workspace';
 
 const PREFIX = 'odivon:sub:';
@@ -26,8 +27,9 @@ const PREFIX = 'odivon:sub:';
 @Injectable({ providedIn: 'root' })
 export class SubscriptionStore {
   private readonly auth = inject(AuthStore);
+  private readonly identity = inject(FirebaseIdentity);
   private readonly http = inject(HttpClient, { optional: true });
-  /** Ticks once a minute so the days-left counter and expiry stay current. */
+  /** Ticks every 15 seconds and on window focus so the days-left counter and expiry stay current. */
   private readonly now = signal(new Date());
   private readonly owner = computed(() => {
     const session = this.auth.session();
@@ -35,6 +37,14 @@ export class SubscriptionStore {
       return null;
     }
     return workspaceKeyFor(session);
+  });
+  private readonly accountCreatedAt = computed<Date | null>(() => {
+    const fbCreation = this.identity.user()?.metadata?.creationTime;
+    const sessionCreation = this.auth.session()?.createdAt;
+    const raw = fbCreation || sessionCreation;
+    if (!raw) return null;
+    const parsed = new Date(raw);
+    return Number.isNaN(parsed.getTime()) ? null : parsed;
   });
   readonly subscription = signal<Subscription | null>(null);
   readonly sandboxOverride = signal<Subscription | null>(null);
@@ -55,8 +65,14 @@ export class SubscriptionStore {
       const owner = this.owner();
       untracked(() => this.load(owner));
     });
+    effect(() => {
+      const createdDate = this.accountCreatedAt();
+      const owner = this.owner();
+      if (!createdDate || !owner) return;
+      untracked(() => this.syncTrialStartWithAccountCreation(owner, createdDate));
+    });
     if (typeof window !== 'undefined') {
-      setInterval(() => this.now.set(new Date()), 60_000);
+      setInterval(() => this.now.set(new Date()), 15_000);
       window.addEventListener('focus', () => this.now.set(new Date()));
       document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') this.now.set(new Date());
@@ -223,26 +239,57 @@ export class SubscriptionStore {
   }
 
   private load(owner: string | null): void {
+    const now = new Date();
+    this.now.set(now);
     if (!owner || owner === SAMPLE_WORKSPACE) {
       this.subscription.set(null);
       return;
     }
     let saved: Subscription | null = null;
     try {
-      saved = JSON.parse(localStorage.getItem(PREFIX + owner) ?? 'null') as Subscription | null;
+      const raw = JSON.parse(localStorage.getItem(PREFIX + owner) ?? 'null') as Subscription | null;
+      if (raw && typeof raw.trialStartedAt === 'string' && typeof raw.trialEndsAt === 'string') {
+        saved = raw;
+      }
     } catch {
       saved = null;
     }
+    const createdDate = this.accountCreatedAt();
     if (saved) {
       this.subscription.set(saved);
+      if (createdDate) {
+        this.syncTrialStartWithAccountCreation(owner, createdDate);
+      }
       this.pullRemoteSubscription(owner);
       return;
     }
-    const now = new Date();
-    this.now.set(now);
+    const startBase = createdDate && createdDate < now ? createdDate : now;
     this.subscription.set(null);
-    this.save(createTrial(now), owner);
+    this.save(createTrial(startBase), owner);
     this.pullRemoteSubscription(owner);
+  }
+
+  /**
+   * Ensures a trial never resets to a newer date than the account's actual Firebase creation time.
+   */
+  private syncTrialStartWithAccountCreation(owner: string, accountCreated: Date): void {
+    const current = this.subscription();
+    if (!current || current.status !== 'trialing') return;
+    const currentStart = new Date(current.trialStartedAt);
+    // If localStorage trialStartedAt was created more than 60s after the real account creation
+    // (e.g. because storage was cleared on an earlier build), anchor it to the real creation time.
+    if (currentStart.getTime() - accountCreated.getTime() > 60_000) {
+      const anchored = createTrial(accountCreated);
+      this.save(
+        {
+          ...current,
+          trialStartedAt: anchored.trialStartedAt,
+          trialEndsAt: anchored.trialEndsAt,
+        },
+        owner,
+        false,
+      );
+    }
   }
 
   private save(subscription: Subscription, owner = this.owner(), pushRemote = true): void {
@@ -261,10 +308,19 @@ export class SubscriptionStore {
   private pullRemoteSubscription(owner: string): void {
     const session = untracked(this.auth.session);
     if (!this.http || !session || session.demo || owner === SAMPLE_WORKSPACE) return;
-    this.http.get<Subscription>(`${environment.apiBaseUrl}/diet/subscription`).subscribe({
-      next: (remote) => {
-        if (!remote || this.owner() !== owner) return;
-        this.save(remote, owner, false);
+    this.http.get<unknown>(`${environment.apiBaseUrl}/diet/subscription`).subscribe({
+      next: (raw) => {
+        if (!raw || typeof raw !== 'object' || this.owner() !== owner) return;
+        const candidate = ((raw as { data?: Subscription }).data ?? raw) as Partial<Subscription>;
+        if (
+          typeof candidate.trialStartedAt !== 'string' ||
+          typeof candidate.trialEndsAt !== 'string' ||
+          !candidate.plan ||
+          !candidate.status
+        ) {
+          return;
+        }
+        this.save(candidate as Subscription, owner, false);
       },
       error: () => {},
     });
