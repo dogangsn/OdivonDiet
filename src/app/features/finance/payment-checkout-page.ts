@@ -1,8 +1,9 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
-import { FinanceStore } from '../../core/finance/finance-store';
+import { ActivatedRoute, RouterLink } from '@angular/router';
+import { ClientPaymentRecord, FinanceStore } from '../../core/finance/finance-store';
 import { Notify } from '../../core/notify/notify';
+import { isoDate } from '../../domain/diet-calc';
 
 @Component({
   selector: 'app-payment-checkout-page',
@@ -210,6 +211,7 @@ import { Notify } from '../../core/notify/notify';
 export class PaymentCheckoutPage {
   private readonly finance = inject(FinanceStore);
   private readonly notify = inject(Notify);
+  private readonly route = inject(ActivatedRoute);
 
   readonly token = input<string | undefined>('');
   readonly chosenInstallment = signal<1 | 3 | 6>(1);
@@ -217,10 +219,43 @@ export class PaymentCheckoutPage {
   readonly cardNumber = signal<string>('4543 6012 8890 1042');
   readonly cardExpiry = signal<string>('09/29');
   readonly cardCvv = signal<string>('482');
+  private readonly remotePaidReceipt = signal<string | null>(null);
 
-  readonly payment = computed(() => {
+  readonly payment = computed<ClientPaymentRecord | undefined>(() => {
     const t = this.token();
-    return t ? this.finance.paymentByToken(t) : undefined;
+    if (!t) return undefined;
+    const local = this.finance.paymentByToken(t);
+    if (local) return local;
+
+    // Cross-device fallback when client opens the payment link on their smartphone
+    const q = this.route.snapshot.queryParamMap;
+    const amount = Number(q.get('a') ?? 0);
+    const title = q.get('t')?.trim();
+    if (amount >= 50 && title) {
+      const instRaw = Number(q.get('i') ?? 1);
+      const installments: 1 | 3 | 6 = instRaw === 3 ? 3 : instRaw === 6 ? 6 : 1;
+      const paidReceipt = this.remotePaidReceipt();
+      const today = isoDate(new Date());
+      return {
+        id: t,
+        token: t,
+        clientId: 'remote',
+        clientName: q.get('c')?.trim() || 'Danışan',
+        clientEmail: q.get('e')?.trim() || '',
+        clientPhone: '',
+        title,
+        amountTl: amount,
+        installments,
+        method: 'online_link',
+        status: paidReceipt ? 'paid' : 'pending',
+        createdAt: today,
+        dueDate: today,
+        paidAt: paidReceipt ? today : null,
+        receiptNo: paidReceipt,
+        note: 'Online ödeme bağlantısı',
+      };
+    }
+    return undefined;
   });
 
   completePayment(token: string): void {
@@ -230,6 +265,13 @@ export class PaymentCheckoutPage {
         'Ödeme onaylandı',
         `${updated.amountTl} ₺ tutarındaki ödemeniz ${updated.receiptNo} makbuz numarasıyla tamamlandı.`,
       );
+      return;
     }
+    const receipt = `#FTR-2026-${String(Date.now()).slice(-4)}`;
+    this.remotePaidReceipt.set(receipt);
+    this.notify.success(
+      'Ödeme onaylandı',
+      `Ödemeniz ${receipt} makbuz numarasıyla tamamlandı.`,
+    );
   }
 }

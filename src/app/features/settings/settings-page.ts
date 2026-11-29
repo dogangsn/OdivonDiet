@@ -5,8 +5,10 @@ import { DietApiService, PracticeSettings } from '../../core/api/diet-api.servic
 import { AuthStore } from '../../core/auth/auth-store';
 import { AutoLockMinutes, PinLength, ScreenLockStore } from '../../core/auth/screen-lock.store';
 import { SubscriptionStore } from '../../core/billing/subscription-store';
+import { CrmStore } from '../../core/crm/crm-store';
 import { DietStore } from '../../core/data/diet-store';
 import { loadWorkspacePart, saveWorkspacePart } from '../../core/data/workspace';
+import { FinanceStore } from '../../core/finance/finance-store';
 import { Notify } from '../../core/notify/notify';
 import { ClinicStaffRole, STAFF_ROLES, staffRoleById } from '../../domain/staff-rbac';
 import { Avatar } from '../../shared/ui/avatar';
@@ -625,6 +627,8 @@ export class SettingsPage {
   readonly screenLock = inject(ScreenLockStore);
   readonly subs = inject(SubscriptionStore);
   readonly diet = inject(DietStore);
+  readonly finance = inject(FinanceStore);
+  readonly crm = inject(CrmStore);
   private readonly api = inject(DietApiService, { optional: true });
   private readonly notify = inject(Notify);
   readonly apiBaseUrl = environment.apiBaseUrl;
@@ -765,6 +769,14 @@ export class SettingsPage {
       medications: this.diet.medications(),
       supplements: this.diet.supplements(),
       glp1Profiles: this.diet.glp1Profiles(),
+      finance: {
+        packages: this.finance.packages(),
+        payments: this.finance.payments(),
+        expenses: this.finance.expenses(),
+      },
+      crm: {
+        templates: this.crm.templates(),
+      },
     };
     const blob = new Blob([JSON.stringify(payload, null, 2)], {
       type: 'application/json;charset=utf-8',

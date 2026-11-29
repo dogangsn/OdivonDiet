@@ -671,12 +671,25 @@ export class FinanceStore {
     );
   }
 
-  paymentUrlFor(token: string): string {
+  paymentUrlFor(tokenOrRecord: string | ClientPaymentRecord): string {
     const origin =
       typeof window !== 'undefined' && window.location?.origin
         ? window.location.origin
         : 'https://diet.odivon.com';
-    return `${origin}/pay/${token}`;
+    const rec =
+      typeof tokenOrRecord === 'string'
+        ? this.paymentByToken(tokenOrRecord)
+        : tokenOrRecord;
+    const token = typeof tokenOrRecord === 'string' ? tokenOrRecord : tokenOrRecord.token;
+    if (!rec) return `${origin}/pay/${token}`;
+    const params = new URLSearchParams({
+      a: String(rec.amountTl),
+      t: rec.title,
+      c: rec.clientName,
+      e: rec.clientEmail,
+      i: String(rec.installments),
+    });
+    return `${origin}/pay/${token}?${params.toString()}`;
   }
 
   createPaymentLink(input: {
