@@ -6,7 +6,7 @@ import {
   DEFAULT_STAFF_SEED,
   isPathAllowedForStaffRole,
 } from '../../domain/staff-rbac';
-import { SAMPLE_WORKSPACE } from '../data/workspace';
+import { SAMPLE_WORKSPACE, isSampleSession } from '../data/workspace';
 import { FirebaseIdentity } from './firebase-identity';
 
 export interface AppSession {
@@ -497,14 +497,32 @@ export class AuthStore {
   }
 
   private restoreStaff(): ClinicStaffMember[] {
+    const currentSession = this.session();
     try {
       const parsed = JSON.parse(
         localStorage.getItem(this.staffStorageKey) ?? 'null',
       ) as ClinicStaffMember[] | null;
-      return parsed && parsed.length ? parsed : [...DEFAULT_STAFF_SEED];
-    } catch {
-      return [...DEFAULT_STAFF_SEED];
+      if (parsed && parsed.length) {
+        if (currentSession && !isSampleSession(currentSession)) {
+          return parsed.filter((m) => m.email !== 'demo@odivon.com');
+        }
+        return parsed;
+      }
+    } catch {}
+    if (currentSession && !isSampleSession(currentSession)) {
+      return [
+        {
+          id: 'staff-owner',
+          name: currentSession.name,
+          email: currentSession.email,
+          role: 'owner',
+          specialty: currentSession.specialty ?? 'Klinik Yöneticisi',
+          active: true,
+          createdAt: (currentSession.createdAt ?? new Date().toISOString()).slice(0, 10),
+        },
+      ];
     }
+    return [...DEFAULT_STAFF_SEED];
   }
 
   private async portalSync() {

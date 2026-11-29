@@ -24,6 +24,7 @@ import { Notify } from '../../core/notify/notify';
 import { isoDate } from '../../domain/diet-calc';
 import { Avatar } from '../../shared/ui/avatar';
 import { PageHeader } from '../../shared/ui/page-header';
+import { QuickActions } from '../forms/quick-actions';
 
 export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
 
@@ -257,21 +258,38 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
             </div>
 
             <div class="grid gap-4 sm:grid-cols-2">
-              <label class="block sm:col-span-2">
+              <div class="block sm:col-span-2">
                 <span class="odv-label">Danışan Seçin *</span>
-                <select
-                  class="odv-input"
-                  data-testid="paylink-client-select"
-                  [value]="linkClientId()"
-                  (change)="onSelectClient($any($event.target).value)"
-                >
-                  @for (v of store.clientViews(); track v.client.id) {
-                    <option [value]="v.client.id">
-                      {{ v.fullName }} ({{ v.client.phone }} · {{ v.client.email }})
-                    </option>
-                  }
-                </select>
-              </label>
+                @if (store.clientViews().length > 0) {
+                  <select
+                    class="odv-input"
+                    aria-label="Danışan Seçin"
+                    data-testid="paylink-client-select"
+                    [value]="effectiveLinkClientId()"
+                    (change)="onSelectClient($any($event.target).value)"
+                  >
+                    @for (v of store.clientViews(); track v.client.id) {
+                      <option [value]="v.client.id">
+                        {{ v.fullName }} ({{ v.client.phone }} · {{ v.client.email }})
+                      </option>
+                    }
+                  </select>
+                } @else {
+                  <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/60 p-3 text-xs dark:border-amber-900/50 dark:bg-amber-950/30">
+                    <span class="text-amber-800 dark:text-amber-200">
+                      Sistemde henüz kayıtlı danışanınız bulunmuyor. Ödeme linki üretmek için önce danışan ekleyin.
+                    </span>
+                    <button
+                      type="button"
+                      class="odv-btn-primary !min-h-8 !px-3 text-xs"
+                      (click)="qa.open('client-new')"
+                    >
+                      <span class="material-symbols-rounded !text-sm">person_add</span>
+                      Yeni Danışan Ekle
+                    </button>
+                  </div>
+                }
+              </div>
 
               <label class="block sm:col-span-2">
                 <span class="odv-label">Paket / Hizmet Başlığı *</span>
@@ -887,7 +905,7 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
                   <select
                     class="odv-input"
                     data-testid="tax-payment-select"
-                    [value]="taxTargetPaymentId()"
+                    [value]="effectiveTaxTargetId()"
                     (change)="taxTargetPaymentId.set($any($event.target).value)"
                   >
                     @for (p of paidPayments(); track p.id) {
@@ -895,6 +913,8 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
                         {{ p.clientName }} — {{ p.title }} ({{ p.amountTl | number: '1.0-0' }} ₺)
                         {{ p.gibDocNo ? ' · [' + p.gibDocNo + ']' : ' · [Makbuz Bekliyor]' }}
                       </option>
+                    } @empty {
+                      <option value="">Henüz tahsil edilmiş ödeme bulunmuyor</option>
                     }
                   </select>
                 </label>
@@ -920,7 +940,7 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
                     class="odv-input tabular"
                     [value]="taxIdOrTckn()"
                     (input)="taxIdOrTckn.set($any($event.target).value)"
-                    placeholder="11111111110"
+                    placeholder="TCKN veya VKN girin"
                   />
                 </label>
 
@@ -1034,7 +1054,7 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
                         {{ doc.clientName }} · <span class="font-normal text-slate-500">{{ doc.title }}</span>
                       </p>
                       <span class="block text-[11px] text-slate-400">
-                        TCKN/VKN: {{ doc.taxIdOrTckn ?? '11111111110' }} · KDV %{{ doc.vatRate ?? 10 }} ·
+                        {{ doc.taxIdOrTckn ? 'TCKN/VKN: ' + doc.taxIdOrTckn + ' · ' : '' }}KDV %{{ doc.vatRate ?? 10 }} ·
                         Tarih: {{ (doc.paidAt ?? doc.createdAt) | date: 'd MMM y' }}
                       </span>
                     </div>
@@ -1050,6 +1070,10 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
                         e-Belge Önizle →
                       </button>
                     </div>
+                  </li>
+                } @empty {
+                  <li class="py-6 text-center text-xs text-slate-500">
+                    Henüz kesilmiş resmi e-SMM veya e-Arşiv belgesi bulunmuyor.
                   </li>
                 }
               </ul>
@@ -1122,6 +1146,10 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
                       Ekstre Gör
                     </button>
                   </div>
+                </li>
+              } @empty {
+                <li class="py-8 text-center text-xs text-slate-500">
+                  Sistemde henüz kayıtlı danışan bulunmuyor. Danışan eklediğinizde cari hesapları burada listelenir.
                 </li>
               }
             </ul>
@@ -1287,10 +1315,11 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
 export class FinancePage implements OnInit {
   readonly store = inject(DietStore);
   readonly finance = inject(FinanceStore);
+  readonly qa = inject(QuickActions);
   private readonly portal = inject(PortalStore);
   private readonly notify = inject(Notify);
 
-  /** Query parameter `?client=c-1` pre-selects the client in the payment link builder. */
+  /** Query parameter `?client=` pre-selects the client in the payment link builder. */
   readonly client = input<string | undefined>('');
 
   readonly statusLabels = PAYMENT_STATUS_LABELS;
@@ -1304,9 +1333,9 @@ export class FinancePage implements OnInit {
 
   readonly activeTab = signal<FinanceTab>('links');
 
-  // Online Payment Link Generator signals
+  // Online Payment Link Generator signals (dynamically resolved from live DietStore clients)
   readonly selectedPresetId = signal<string>(SERVICE_PACKAGE_PRESETS[0].id);
-  readonly linkClientId = signal<string>('c-1');
+  readonly linkClientId = signal<string>('');
   readonly linkTitle = signal<string>(SERVICE_PACKAGE_PRESETS[0].title);
   readonly linkAmountTl = signal<number>(SERVICE_PACKAGE_PRESETS[0].amountTl);
   readonly linkInstallments = signal<1 | 3 | 6>(SERVICE_PACKAGE_PRESETS[0].defaultInstallments);
@@ -1319,30 +1348,38 @@ export class FinancePage implements OnInit {
   readonly historyClientFilter = signal<string>('all');
   readonly historyStatusFilter = signal<PaymentLinkStatus | 'all'>('all');
   readonly manualModalOpen = signal<boolean>(false);
-  readonly manualClientId = signal<string>('c-1');
-  readonly manualTitle = signal<string>('4 Haftalık Online Diyet & InBody Takip Paketi');
-  readonly manualAmountTl = signal<number>(3800);
+  readonly manualClientId = signal<string>('');
+  readonly manualTitle = signal<string>(SERVICE_PACKAGE_PRESETS[0].title);
+  readonly manualAmountTl = signal<number>(SERVICE_PACKAGE_PRESETS[0].amountTl);
   readonly manualMethod = signal<PaymentMethod>('card_pos');
   readonly selectedReceipt = signal<ClientPaymentRecord | null>(null);
 
-  // Accounting & e-SMM / e-Archive signals
-  readonly taxTargetPaymentId = signal<string>('pay-4');
+  // Accounting & e-SMM / e-Archive signals (no hardcoded IDs or TCKN)
+  readonly taxTargetPaymentId = signal<string>('');
   readonly taxDocType = signal<TaxDocumentType>('e_smm');
   readonly taxVatRate = signal<VatRate>(10);
   readonly taxWithholdingRate = signal<WithholdingRate>(0);
-  readonly taxIdOrTckn = signal<string>('19482736150');
+  readonly taxIdOrTckn = signal<string>('');
 
   // Clinic Expense signals
   readonly expenseTitle = signal<string>('');
   readonly expenseCategory = signal<ExpenseCategory>('rent');
-  readonly expenseAmountTl = signal<number>(1500);
+  readonly expenseAmountTl = signal<number>(0);
   readonly expenseVatRate = signal<VatRate>(20);
   readonly expenseSupplier = signal<string>('');
   readonly expenseDate = signal<string>(isoDate(new Date()));
 
-  readonly selectedClientView = computed(() =>
-    this.store.clientViews().find((v) => v.client.id === this.linkClientId()),
-  );
+  readonly effectiveLinkClientId = computed(() => {
+    const chosen = this.linkClientId();
+    const views = this.store.clientViews();
+    if (chosen && views.some((v) => v.client.id === chosen)) return chosen;
+    return views[0]?.client.id ?? '';
+  });
+
+  readonly selectedClientView = computed(() => {
+    const id = this.effectiveLinkClientId();
+    return this.store.clientViews().find((v) => v.client.id === id) ?? null;
+  });
 
   readonly pendingLinks = computed(() =>
     this.finance
@@ -1354,9 +1391,16 @@ export class FinancePage implements OnInit {
     this.finance.payments().filter((p) => p.status === 'paid'),
   );
 
+  readonly effectiveTaxTargetId = computed(() => {
+    const chosen = this.taxTargetPaymentId();
+    const list = this.paidPayments();
+    if (chosen && list.some((p) => p.id === chosen)) return chosen;
+    return this.finance.uninvoicedPaidPayments()[0]?.id ?? list[0]?.id ?? '';
+  });
+
   readonly selectedTaxTarget = computed(() => {
-    const id = this.taxTargetPaymentId();
-    return this.paidPayments().find((p) => p.id === id) ?? this.paidPayments()[0] ?? null;
+    const id = this.effectiveTaxTargetId();
+    return this.paidPayments().find((p) => p.id === id) ?? null;
   });
 
   readonly selectedTaxBreakdown = computed(() => {
@@ -1500,7 +1544,7 @@ export class FinancePage implements OnInit {
     this.taxDocType.set(record.taxDocType ?? 'e_smm');
     this.taxVatRate.set(record.vatRate ?? 10);
     this.taxWithholdingRate.set(record.withholdingRate ?? 0);
-    this.taxIdOrTckn.set(record.taxIdOrTckn ?? '11111111110');
+    this.taxIdOrTckn.set(record.taxIdOrTckn ?? '');
     this.activeTab.set('accounting');
   }
 
@@ -1553,7 +1597,8 @@ export class FinancePage implements OnInit {
   }
 
   saveManualPayment(): void {
-    const view = this.store.view(this.manualClientId());
+    const targetClientId = this.manualClientId() || this.effectiveLinkClientId();
+    const view = this.store.view(targetClientId);
     if (!view || this.manualAmountTl() < 50) {
       this.notify.warning('Eksik bilgi', 'Lütfen geçerli bir danışan ve tutar girin.');
       return;

@@ -1,6 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
+import { DietStore } from '../../core/data/diet-store';
 import { PortalStore } from '../../core/data/portal-store';
 import {
   FINANCE_STORAGE_KEY,
@@ -12,11 +13,62 @@ import { PaymentCheckoutPage } from './payment-checkout-page';
 
 describe('FinancePage & PaymentCheckoutPage', () => {
   beforeEach(async () => {
+    localStorage.clear();
     localStorage.removeItem(FINANCE_STORAGE_KEY);
     await TestBed.configureTestingModule({
       imports: [FinancePage, PaymentCheckoutPage],
       providers: [provideRouter([])],
     }).compileComponents();
+  });
+
+  it('starts empty for a real practice workspace and only shows real clients present in DietStore', () => {
+    const diet = TestBed.inject(DietStore);
+    const finance = TestBed.inject(FinanceStore);
+
+    // Switch to a real dietitian workspace (non-sample)
+    diet.useWorkspace('dyt.gercek@klinik.com');
+    finance.useWorkspace('dyt.gercek@klinik.com');
+
+    expect(diet.clients().length).toBe(0);
+    expect(finance.payments().length).toBe(0);
+    expect(finance.expenses().length).toBe(0);
+    expect(finance.clientCariAccounts().length).toBe(0);
+
+    // Add one real client to DietStore
+    const realClient = diet.saveClient({
+      firstName: 'Deniz',
+      lastName: 'Korkmaz',
+      email: 'deniz.korkmaz@gercek.com',
+      phone: '+90 532 999 88 77',
+      birthDate: '1993-04-12',
+      sex: 'female',
+      heightCm: 168,
+      startWeightKg: 74,
+      targetWeightKg: 62,
+      activity: 'moderate',
+      program: 'weight_loss',
+      conditions: [],
+      allergies: [],
+      consentAt: '2026-11-28',
+      status: 'active',
+    });
+
+    expect(finance.clientCariAccounts().length).toBe(1);
+    expect(finance.clientCariAccounts()[0].clientName).toBe('Deniz Korkmaz');
+
+    // Create a payment link for the real client
+    finance.createPaymentLink({
+      clientId: realClient.id,
+      clientName: 'Deniz Korkmaz',
+      clientEmail: realClient.email,
+      clientPhone: realClient.phone,
+      title: 'Aylık Beslenme Takibi',
+      amountTl: 4000,
+      installments: 1,
+    });
+
+    expect(finance.payments().length).toBe(1);
+    expect(finance.payments()[0].clientName).toBe('Deniz Korkmaz');
   });
 
   it('creates an online payment link for a client and sends it to the client portal chat', async () => {

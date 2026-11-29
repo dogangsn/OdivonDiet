@@ -1,7 +1,16 @@
 import { HttpClient } from '@angular/common/http';
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { environment } from '../../../environments/environment';
 import { isoDate } from '../../domain/diet-calc';
+import { Client } from '../../domain/diet.models';
+import { AuthStore } from '../auth/auth-store';
+import { DietStore } from '../data/diet-store';
+import {
+  SAMPLE_WORKSPACE,
+  loadWorkspacePart,
+  saveWorkspacePart,
+  workspaceKeyFor,
+} from '../data/workspace';
 
 export type PaymentLinkStatus = 'paid' | 'pending' | 'overdue' | 'cancelled';
 export type PaymentMethod = 'online_link' | 'card_pos' | 'bank_transfer' | 'cash';
@@ -187,192 +196,171 @@ function offsetIsoDate(daysOffset: number): string {
   return isoDate(d);
 }
 
-function createInitialSeed(): FinancePersistedState {
+export function emptyFinanceData(): FinancePersistedState {
   return {
-    payments: [
-      {
-        id: 'pay-1',
-        token: 'ODV-PAY-1041',
-        clientId: 'c-1',
-        clientName: 'Elif Kaya',
-        clientEmail: 'elif.kaya@ornek.com',
-        clientPhone: '+90 532 101 20 30',
-        title: '4 Haftalık Online Diyet & InBody Takip Paketi (Faz 2)',
-        amountTl: 3800,
-        installments: 1,
-        method: 'online_link',
-        status: 'paid',
-        createdAt: offsetIsoDate(-28),
-        dueDate: offsetIsoDate(-25),
-        paidAt: offsetIsoDate(-27),
-        receiptNo: '#FTR-2026-0138',
-        note: 'PayTR Online Ödeme Linki ile tek çekim tahsil edildi.',
-        vatRate: 10,
-        withholdingRate: 0,
-        taxDocType: 'e_smm',
-        gibDocNo: 'SMM2026000000138',
-        taxIdOrTckn: '24810947218',
-      },
-      {
-        id: 'pay-2',
-        token: 'ODV-PAY-1035',
-        clientId: 'c-1',
-        clientName: 'Elif Kaya',
-        clientEmail: 'elif.kaya@ornek.com',
-        clientPhone: '+90 532 101 20 30',
-        title: '4 Haftalık Online Diyet & InBody Takip Paketi (Faz 1)',
-        amountTl: 3500,
-        installments: 1,
-        method: 'card_pos',
-        status: 'paid',
-        createdAt: offsetIsoDate(-84),
-        dueDate: offsetIsoDate(-84),
-        paidAt: offsetIsoDate(-84),
-        receiptNo: '#FTR-2026-0094',
-        note: 'İlk klinik muayenede POS ile tahsil edildi.',
-        vatRate: 10,
-        withholdingRate: 0,
-        taxDocType: 'e_smm',
-        gibDocNo: 'SMM2026000000094',
-        taxIdOrTckn: '24810947218',
-      },
-      {
-        id: 'pay-3',
-        token: 'ODV-PAY-1042',
-        clientId: 'c-2',
-        clientName: 'Murat Yıldız',
-        clientEmail: 'murat.yildiz@ornek.com',
-        clientPhone: '+90 533 204 11 22',
-        title: '12 Haftalık Metabolik Dönüşüm & İnsülin Direnci Paketi',
-        amountTl: 9600,
-        installments: 3,
-        method: 'online_link',
-        status: 'pending',
-        createdAt: offsetIsoDate(-2),
-        dueDate: offsetIsoDate(3),
-        paidAt: null,
-        receiptNo: null,
-        note: 'Danışana 3 taksit seçeneğiyle online ödeme linki iletildi.',
-        vatRate: 10,
-        withholdingRate: 0,
-        taxDocType: 'e_smm',
-        gibDocNo: null,
-        taxIdOrTckn: '31940281642',
-      },
-      {
-        id: 'pay-4',
-        token: 'ODV-PAY-1043',
-        clientId: 'c-3',
-        clientName: 'Selin Aras',
-        clientEmail: 'selin.aras@ornek.com',
-        clientPhone: '+90 542 310 44 55',
-        title: '4 Haftalık Sağlıklı Kilo Alımı & Takip Paketi',
-        amountTl: 3800,
-        installments: 1,
-        method: 'bank_transfer',
-        status: 'paid',
-        createdAt: offsetIsoDate(-14),
-        dueDate: offsetIsoDate(-12),
-        paidAt: offsetIsoDate(-13),
-        receiptNo: '#FTR-2026-0140',
-        note: 'FAST / EFT üzerinden klinik IBAN hesabına ödendi.',
-        vatRate: 10,
-        withholdingRate: 0,
-        taxDocType: 'e_smm',
-        gibDocNo: null, // Bekleyen e-SMM kesimi örneği
-        taxIdOrTckn: '19482736150',
-      },
-      {
-        id: 'pay-5',
-        token: 'ODV-PAY-1044',
-        clientId: 'c-4',
-        clientName: 'Burak Demir',
-        clientEmail: 'burak.demir@ornek.com',
-        clientPhone: '+90 535 412 88 99',
-        title: '6 Haftalık Sporcu Beslenmesi & Performans Paketi',
-        amountTl: 5400,
-        installments: 1,
-        method: 'online_link',
-        status: 'paid',
-        createdAt: offsetIsoDate(-14),
-        dueDate: offsetIsoDate(-10),
-        paidAt: offsetIsoDate(-14),
-        receiptNo: '#FTR-2026-0139',
-        note: 'Online ödeme linki üzerinden kredi kartıyla ödendi.',
-        vatRate: 10,
-        withholdingRate: 0,
-        taxDocType: 'e_arsiv',
-        gibDocNo: 'EAR2026000000139',
-        taxIdOrTckn: '48291037462',
-      },
-      {
-        id: 'pay-6',
-        token: 'ODV-PAY-1045',
-        clientId: 'c-5',
-        clientName: 'Zeynep Şahin',
-        clientEmail: 'zeynep.sahin@ornek.com',
-        clientPhone: '+90 544 590 12 34',
-        title: '8 Haftalık Hipotiroidi & Anti-İnflamatuar Beslenme Paketi',
-        amountTl: 6400,
-        installments: 3,
-        method: 'online_link',
-        status: 'overdue',
-        createdAt: offsetIsoDate(-9),
-        dueDate: offsetIsoDate(-2),
-        paidAt: null,
-        receiptNo: null,
-        note: 'Glutensiz protokol başlangıcı için ödeme linki gönderildi.',
-        vatRate: 10,
-        withholdingRate: 0,
-        taxDocType: 'e_smm',
-        gibDocNo: null,
-        taxIdOrTckn: '52918473014',
-      },
-    ],
+    payments: [],
+    expenses: [],
+  };
+}
+
+/**
+ * Only used for `SAMPLE_WORKSPACE` ("Demo hesabıyla devam et").
+ * Builds sample payment records strictly from the clients currently present in `DietStore`.
+ */
+function createSampleFinanceSeed(clients: readonly Client[]): FinancePersistedState {
+  const byId = new Map(clients.map((c) => [c.id, c]));
+  const c1 = byId.get('c-1');
+  const c2 = byId.get('c-2');
+  const c3 = byId.get('c-3');
+  const c4 = byId.get('c-4');
+  const c5 = byId.get('c-5');
+
+  const payments: ClientPaymentRecord[] = [];
+  if (c1) {
+    payments.push({
+      id: 'pay-1',
+      token: 'ODV-PAY-1041',
+      clientId: c1.id,
+      clientName: `${c1.firstName} ${c1.lastName}`,
+      clientEmail: c1.email,
+      clientPhone: c1.phone,
+      title: '4 Haftalık Online Diyet & InBody Takip Paketi (Faz 2)',
+      amountTl: 3800,
+      installments: 1,
+      method: 'online_link',
+      status: 'paid',
+      createdAt: offsetIsoDate(-28),
+      dueDate: offsetIsoDate(-25),
+      paidAt: offsetIsoDate(-27),
+      receiptNo: '#FTR-2026-0138',
+      note: 'PayTR Online Ödeme Linki ile tek çekim tahsil edildi.',
+      vatRate: 10,
+      withholdingRate: 0,
+      taxDocType: 'e_smm',
+      gibDocNo: 'SMM2026000000138',
+    });
+  }
+  if (c2) {
+    payments.push({
+      id: 'pay-3',
+      token: 'ODV-PAY-1042',
+      clientId: c2.id,
+      clientName: `${c2.firstName} ${c2.lastName}`,
+      clientEmail: c2.email,
+      clientPhone: c2.phone,
+      title: '12 Haftalık Metabolik Dönüşüm & İnsülin Direnci Paketi',
+      amountTl: 9600,
+      installments: 3,
+      method: 'online_link',
+      status: 'pending',
+      createdAt: offsetIsoDate(-2),
+      dueDate: offsetIsoDate(3),
+      paidAt: null,
+      receiptNo: null,
+      note: 'Danışana 3 taksit seçeneğiyle online ödeme linki iletildi.',
+      vatRate: 10,
+      withholdingRate: 0,
+      taxDocType: 'e_smm',
+      gibDocNo: null,
+    });
+  }
+  if (c3) {
+    payments.push({
+      id: 'pay-4',
+      token: 'ODV-PAY-1043',
+      clientId: c3.id,
+      clientName: `${c3.firstName} ${c3.lastName}`,
+      clientEmail: c3.email,
+      clientPhone: c3.phone,
+      title: '4 Haftalık Sağlıklı Kilo Alımı & Takip Paketi',
+      amountTl: 3800,
+      installments: 1,
+      method: 'bank_transfer',
+      status: 'paid',
+      createdAt: offsetIsoDate(-14),
+      dueDate: offsetIsoDate(-12),
+      paidAt: offsetIsoDate(-13),
+      receiptNo: '#FTR-2026-0140',
+      note: 'FAST / EFT üzerinden klinik IBAN hesabına ödendi.',
+      vatRate: 10,
+      withholdingRate: 0,
+      taxDocType: 'e_smm',
+      gibDocNo: null,
+    });
+  }
+  if (c4) {
+    payments.push({
+      id: 'pay-5',
+      token: 'ODV-PAY-1044',
+      clientId: c4.id,
+      clientName: `${c4.firstName} ${c4.lastName}`,
+      clientEmail: c4.email,
+      clientPhone: c4.phone,
+      title: '6 Haftalık Sporcu Beslenmesi & Performans Paketi',
+      amountTl: 5400,
+      installments: 1,
+      method: 'online_link',
+      status: 'paid',
+      createdAt: offsetIsoDate(-14),
+      dueDate: offsetIsoDate(-10),
+      paidAt: offsetIsoDate(-14),
+      receiptNo: '#FTR-2026-0139',
+      note: 'Online ödeme linki üzerinden kredi kartıyla ödendi.',
+      vatRate: 10,
+      withholdingRate: 0,
+      taxDocType: 'e_arsiv',
+      gibDocNo: 'EAR2026000000139',
+    });
+  }
+  if (c5) {
+    payments.push({
+      id: 'pay-6',
+      token: 'ODV-PAY-1045',
+      clientId: c5.id,
+      clientName: `${c5.firstName} ${c5.lastName}`,
+      clientEmail: c5.email,
+      clientPhone: c5.phone,
+      title: '8 Haftalık Hipotiroidi & Anti-İnflamatuar Beslenme Paketi',
+      amountTl: 6400,
+      installments: 3,
+      method: 'online_link',
+      status: 'overdue',
+      createdAt: offsetIsoDate(-9),
+      dueDate: offsetIsoDate(-2),
+      paidAt: null,
+      receiptNo: null,
+      note: 'Glutensiz protokol başlangıcı için ödeme linki gönderildi.',
+      vatRate: 10,
+      withholdingRate: 0,
+      taxDocType: 'e_smm',
+      gibDocNo: null,
+    });
+  }
+
+  return {
+    payments,
     expenses: [
       {
         id: 'exp-1',
-        title: 'Klinik Kira & Plaza Aidatı',
+        title: 'Klinik Kira & Aidat Ödemesi',
         category: 'rent',
         amountTl: 6500,
         date: offsetIsoDate(-15),
-        note: 'Aylık klinik ofis kirası ve ortak gider payı',
+        note: 'Aylık klinik ofis kirası',
         vatRate: 20,
         invoiceNo: 'GDR-2026-041',
-        supplier: 'Nişantaşı Sağlık Plaza Yönetimi',
+        supplier: 'Klinik Kira',
       },
       {
         id: 'exp-2',
-        title: 'Instagram & Meta Lead Reklam Bütçesi',
+        title: 'Dijital Reklam & Tanıtım',
         category: 'marketing',
         amountTl: 2400,
         date: offsetIsoDate(-10),
-        note: 'Metabolik Check-Up huni reklam kampanyası',
+        note: 'Sosyal medya reklam gideri',
         vatRate: 20,
         invoiceNo: 'GDR-2026-044',
-        supplier: 'Meta Platforms Ireland Ltd.',
-      },
-      {
-        id: 'exp-3',
-        title: 'InBody Kalibrasyon & Elektrot Sarf Malzemesi',
-        category: 'device',
-        amountTl: 1150,
-        date: offsetIsoDate(-6),
-        note: 'BIA cihazı hijyen solüsyonu ve termal baskı ruloları',
-        vatRate: 10,
-        invoiceNo: 'GDR-2026-048',
-        supplier: 'Medikal Tartı & Biyomedikal A.Ş.',
-      },
-      {
-        id: 'exp-4',
-        title: 'E-SMM Makbuz & Mali Müşavir Hizmeti',
-        category: 'tax',
-        amountTl: 1850,
-        date: offsetIsoDate(-3),
-        note: 'Aylık serbest meslek makbuzu ve muhasebe danışmanlığı',
-        vatRate: 20,
-        invoiceNo: 'GDR-2026-051',
-        supplier: 'SMMM Kemal Özkan Muhasebe Bürosu',
+        supplier: 'Dijital Reklam',
       },
     ],
   };
@@ -380,16 +368,79 @@ function createInitialSeed(): FinancePersistedState {
 
 @Injectable({ providedIn: 'root' })
 export class FinanceStore {
+  private readonly auth = inject(AuthStore);
+  private readonly diet = inject(DietStore);
   private readonly http = inject(HttpClient, { optional: true });
-  private readonly state = signal<FinancePersistedState>(this.loadState());
+
+  readonly workspace = computed(() => workspaceKeyFor(this.auth.session()));
+  private loadedWorkspace: string | null = null;
+  private hydratingFromRemote = false;
+
+  private readonly state = signal<FinancePersistedState>(emptyFinanceData());
 
   readonly presets = SERVICE_PACKAGE_PRESETS;
-  readonly payments = computed(() =>
-    [...this.state().payments].sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-  );
+
+  /**
+   * All payment records that belong to real clients currently present in `DietStore`,
+   * with client name, email, and phone always synchronized from `DietStore.clients()`.
+   */
+  readonly payments = computed<ClientPaymentRecord[]>(() => {
+    const clientMap = new Map(this.diet.clients().map((c) => [c.id, c]));
+    return this.state()
+      .payments.filter((p) => clientMap.has(p.clientId))
+      .map((p) => {
+        const c = clientMap.get(p.clientId)!;
+        return {
+          ...p,
+          clientName: `${c.firstName} ${c.lastName}`.trim(),
+          clientEmail: c.email,
+          clientPhone: c.phone,
+        };
+      })
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  });
+
   readonly expenses = computed(() =>
     [...this.state().expenses].sort((a, b) => b.date.localeCompare(a.date)),
   );
+
+  constructor() {
+    // Clean up legacy unscoped key if present
+    try {
+      localStorage.removeItem(FINANCE_STORAGE_KEY);
+    } catch {}
+
+    this.useWorkspace(untracked(this.workspace));
+    effect(() => {
+      const key = this.workspace();
+      untracked(() => this.useWorkspace(key));
+    });
+    effect(() => {
+      const data = this.state();
+      const key = this.loadedWorkspace;
+      if (key && key !== SAMPLE_WORKSPACE) {
+        saveWorkspacePart(key, 'finance', data);
+        if (!this.hydratingFromRemote) {
+          this.pushRemoteFinance(key, data);
+        }
+      }
+    });
+  }
+
+  useWorkspace(key: string): void {
+    if (key === this.loadedWorkspace) return;
+    this.loadedWorkspace = key;
+    if (key === SAMPLE_WORKSPACE) {
+      this.state.set(createSampleFinanceSeed(untracked(this.diet.clients)));
+      return;
+    }
+    const saved = loadWorkspacePart<FinancePersistedState>(key, 'finance') ?? emptyFinanceData();
+    this.state.set({
+      payments: Array.isArray(saved.payments) ? saved.payments : [],
+      expenses: Array.isArray(saved.expenses) ? saved.expenses : [],
+    });
+    this.pullRemoteFinance(key);
+  }
 
   readonly totalCollectedTl = computed(() =>
     this.payments()
@@ -427,7 +478,6 @@ export class FinanceStore {
 
   // ---- Muhasebe, KDV, Stopaj ve e-SMM / e-Arşiv Hesaplamaları ----
 
-  /** Tahsil edilen ödemelerden doğan toplam Hesaplanan KDV (₺). */
   readonly collectedVatTl = computed(() =>
     this.payments()
       .filter((p) => p.status === 'paid')
@@ -439,7 +489,6 @@ export class FinanceStore {
       ),
   );
 
-  /** Klinik giderlerinden doğan toplam İndirilecek KDV (₺). */
   readonly deductibleVatTl = computed(() =>
     this.expenses().reduce(
       (sum, e) => sum + calculateTaxBreakdown(e.amountTl, e.vatRate ?? 20, 0).vatTl,
@@ -447,10 +496,8 @@ export class FinanceStore {
     ),
   );
 
-  /** Dönem sonunda ödenecek (veya negatifse devreden) Net KDV (₺). */
   readonly netPayableVatTl = computed(() => this.collectedVatTl() - this.deductibleVatTl());
 
-  /** Kurumsal danışmanlık makbuzlarında kesilen toplam Gelir Vergisi Stopajı (₺). */
   readonly totalWithholdingTl = computed(() =>
     this.payments()
       .filter((p) => p.status === 'paid')
@@ -462,52 +509,56 @@ export class FinanceStore {
       ),
   );
 
-  /** KDV hariç net vergi matrahı (KDV hariç gelir − KDV hariç gider). */
   readonly taxableNetIncomeTl = computed(() => {
     const netRevenueBase = this.totalCollectedTl() - this.collectedVatTl();
     const netExpenseBase = this.totalExpensesTl() - this.deductibleVatTl();
     return netRevenueBase - netExpenseBase;
   });
 
-  /** Resmi e-SMM veya e-Arşiv belgesi kesilmiş tahsilatlar. */
   readonly issuedTaxDocuments = computed(() =>
     this.payments().filter((p) => p.status === 'paid' && !!p.gibDocNo),
   );
 
-  /** Tahsil edilmiş ancak henüz resmi e-SMM / e-Arşiv belgesi kesilmemiş ödemeler. */
   readonly uninvoicedPaidPayments = computed(() =>
     this.payments().filter((p) => p.status === 'paid' && !p.gibDocNo),
   );
 
-  /** Danışan bazlı Cari Hesap Ekstresi (Borç / Alacak / Kalan Bakiye / Belge Sayısı). */
+  /**
+   * Danışan bazlı Cari Hesap Ekstresi: Sadece sistemde kayıtlı gerçek danışanları (`DietStore.clients()`)
+   * ve bu danışanlara ait gerçek finans hareketlerini listeler.
+   */
   readonly clientCariAccounts = computed<ClientCariSummary[]>(() => {
-    const byClient = new Map<string, ClientPaymentRecord[]>();
-    for (const p of this.payments()) {
-      if (p.status === 'cancelled') continue;
-      const list = byClient.get(p.clientId) ?? [];
-      list.push(p);
-      byClient.set(p.clientId, list);
-    }
-    const summaries: ClientCariSummary[] = [];
-    for (const [clientId, records] of byClient.entries()) {
-      const first = records[0];
-      const totalBilledTl = records.reduce((s, r) => s + r.amountTl, 0);
-      const totalPaidTl = records
-        .filter((r) => r.status === 'paid')
-        .reduce((s, r) => s + r.amountTl, 0);
-      const issuedDocCount = records.filter((r) => !!r.gibDocNo).length;
-      summaries.push({
-        clientId,
-        clientName: first.clientName,
-        clientEmail: first.clientEmail,
-        totalBilledTl,
-        totalPaidTl,
-        remainingBalanceTl: Math.max(0, totalBilledTl - totalPaidTl),
-        issuedDocCount,
-        lastTransactionDate: first.paidAt ?? first.createdAt,
-      });
-    }
-    return summaries.sort((a, b) => b.remainingBalanceTl - a.remainingBalanceTl);
+    const clients = this.diet.clients().filter((c) => c.status !== 'archived');
+    const allPayments = this.payments();
+
+    return clients
+      .map((client) => {
+        const records = allPayments.filter(
+          (p) => p.clientId === client.id && p.status !== 'cancelled',
+        );
+        const totalBilledTl = records.reduce((s, r) => s + r.amountTl, 0);
+        const totalPaidTl = records
+          .filter((r) => r.status === 'paid')
+          .reduce((s, r) => s + r.amountTl, 0);
+        const issuedDocCount = records.filter((r) => !!r.gibDocNo).length;
+        const latest = records[0];
+        return {
+          clientId: client.id,
+          clientName: `${client.firstName} ${client.lastName}`.trim(),
+          clientEmail: client.email,
+          totalBilledTl,
+          totalPaidTl,
+          remainingBalanceTl: Math.max(0, totalBilledTl - totalPaidTl),
+          issuedDocCount,
+          lastTransactionDate: latest?.paidAt ?? latest?.createdAt ?? client.createdAt,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.remainingBalanceTl - a.remainingBalanceTl ||
+          b.totalBilledTl - a.totalBilledTl ||
+          a.clientName.localeCompare(b.clientName, 'tr'),
+      );
   });
 
   paymentsForClient(clientId: string): ClientPaymentRecord[] {
@@ -535,8 +586,13 @@ export class FinanceStore {
 
   paymentByToken(tokenOrId: string): ClientPaymentRecord | undefined {
     const clean = tokenOrId.trim().toUpperCase();
-    return this.payments().find(
-      (p) => p.token.toUpperCase() === clean || p.id.toUpperCase() === clean,
+    return (
+      this.payments().find(
+        (p) => p.token.toUpperCase() === clean || p.id.toUpperCase() === clean,
+      ) ??
+      this.state().payments.find(
+        (p) => p.token.toUpperCase() === clean || p.id.toUpperCase() === clean,
+      )
     );
   }
 
@@ -589,7 +645,7 @@ export class FinanceStore {
       gibDocNo: null,
     };
 
-    this.updateState((s) => ({
+    this.state.update((s) => ({
       ...s,
       payments: [record, ...s.payments],
     }));
@@ -640,7 +696,7 @@ export class FinanceStore {
       gibDocNo: `${prefix}2026000000${docSeq}`,
     };
 
-    this.updateState((s) => ({
+    this.state.update((s) => ({
       ...s,
       payments: [record, ...s.payments],
     }));
@@ -655,7 +711,7 @@ export class FinanceStore {
     const today = isoDate(new Date());
     const receiptSeq = 141 + this.state().payments.filter((p) => p.status === 'paid').length;
 
-    this.updateState((s) => ({
+    this.state.update((s) => ({
       ...s,
       payments: s.payments.map((p) => {
         if (p.id.toUpperCase() !== clean && p.token.toUpperCase() !== clean) return p;
@@ -676,9 +732,6 @@ export class FinanceStore {
     return updatedRecord;
   }
 
-  /**
-   * Tahsil edilmiş bir ödeme için GİB e-SMM (Serbest Meslek Makbuzu) veya e-Arşiv Fatura keser.
-   */
   issueTaxDocument(
     paymentId: string,
     options: {
@@ -694,7 +747,7 @@ export class FinanceStore {
       options.docType === 'e_smm' ? 'SMM' : options.docType === 'e_arsiv' ? 'EAR' : 'EFT';
     const gibDocNo = `${prefix}2026000000${seq}`;
 
-    this.updateState((s) => ({
+    this.state.update((s) => ({
       ...s,
       payments: s.payments.map((p) => {
         if (p.id !== paymentId) return p;
@@ -703,7 +756,7 @@ export class FinanceStore {
           taxDocType: options.docType,
           vatRate: options.vatRate,
           withholdingRate: options.withholdingRate,
-          taxIdOrTckn: options.taxIdOrTckn?.trim() || p.taxIdOrTckn || '11111111110',
+          ...(options.taxIdOrTckn?.trim() ? { taxIdOrTckn: options.taxIdOrTckn.trim() } : {}),
           gibDocNo,
           receiptNo: p.receiptNo ?? `#FTR-2026-0${seq}`,
         };
@@ -718,7 +771,7 @@ export class FinanceStore {
   }
 
   cancelPaymentLink(id: string): void {
-    this.updateState((s) => ({
+    this.state.update((s) => ({
       ...s,
       payments: s.payments.map((p) => (p.id === id ? { ...p, status: 'cancelled' } : p)),
     }));
@@ -744,10 +797,10 @@ export class FinanceStore {
       note: input.note?.trim() || EXPENSE_CATEGORY_LABELS[input.category],
       vatRate: input.vatRate ?? 20,
       invoiceNo: input.invoiceNo?.trim() || `GDR-2026-0${seq}`,
-      supplier: input.supplier?.trim() || 'Genel Tedarikçi',
+      supplier: input.supplier?.trim() || EXPENSE_CATEGORY_LABELS[input.category],
     };
 
-    this.updateState((s) => ({
+    this.state.update((s) => ({
       ...s,
       expenses: [record, ...s.expenses],
     }));
@@ -757,15 +810,12 @@ export class FinanceStore {
   }
 
   deleteExpense(id: string): void {
-    this.updateState((s) => ({
+    this.state.update((s) => ({
       ...s,
       expenses: s.expenses.filter((e) => e.id !== id),
     }));
   }
 
-  /**
-   * Mali Müşavir için tüm gelir, e-SMM/e-Arşiv belgeleri, giderler ve KDV/Stopaj özetini içeren CSV üretir.
-   */
   exportAccountantCsv(): string {
     const lines: string[] = [
       'Kayit Tipi;Tarih;Belge No / GİB ETTN;Cari / Tedarikci;TCKN / VKN;Aciklama;Belge Turu;KDV Haric Matrah (TL);KDV Orani (%);KDV Tutari (TL);Stopaj Orani (%);Stopaj Tutari (TL);Toplam Tutar (TL);Durum',
@@ -781,7 +831,7 @@ export class FinanceStore {
           p.paidAt ?? p.createdAt,
           p.gibDocNo ?? p.receiptNo ?? p.token,
           p.clientName,
-          p.taxIdOrTckn ?? '11111111110',
+          p.taxIdOrTckn || '-',
           p.title,
           TAX_DOC_TYPE_LABELS[p.taxDocType ?? 'e_smm'],
           brk.baseAmountTl,
@@ -821,32 +871,45 @@ export class FinanceStore {
     return lines.join('\n');
   }
 
-  private updateState(updater: (prev: FinancePersistedState) => FinancePersistedState): void {
-    const next = updater(this.state());
-    this.state.set(next);
-    try {
-      localStorage.setItem(FINANCE_STORAGE_KEY, JSON.stringify(next));
-    } catch {}
+  private pullRemoteFinance(key: string): void {
+    const session = untracked(this.auth.session);
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) {
+      return;
+    }
+    this.http
+      .get<FinancePersistedState>(`${environment.apiBaseUrl}/diet/finance/workspace`)
+      .subscribe({
+        next: (remote) => {
+          if (!remote || this.loadedWorkspace !== key) return;
+          this.hydratingFromRemote = true;
+          try {
+            const nextState: FinancePersistedState = {
+              payments: Array.isArray(remote.payments) ? remote.payments : [],
+              expenses: Array.isArray(remote.expenses) ? remote.expenses : [],
+            };
+            this.state.set(nextState);
+            saveWorkspacePart(key, 'finance', nextState);
+          } finally {
+            this.hydratingFromRemote = false;
+          }
+        },
+        error: () => {},
+      });
   }
 
-  private loadState(): FinancePersistedState {
-    try {
-      const raw = localStorage.getItem(FINANCE_STORAGE_KEY);
-      if (raw) {
-        const parsed = JSON.parse(raw) as Partial<FinancePersistedState>;
-        if (Array.isArray(parsed.payments) && Array.isArray(parsed.expenses)) {
-          return {
-            payments: parsed.payments,
-            expenses: parsed.expenses,
-          };
-        }
-      }
-    } catch {}
-    return createInitialSeed();
+  private pushRemoteFinance(key: string, data: FinancePersistedState): void {
+    const session = untracked(this.auth.session);
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) {
+      return;
+    }
+    this.http.put(`${environment.apiBaseUrl}/diet/finance/workspace`, data).subscribe({
+      error: () => {},
+    });
   }
 
   private syncToMainApi(endpoint: string, payload: unknown): void {
-    if (!this.http) return;
+    const session = untracked(this.auth.session);
+    if (!this.http || !session || session.demo) return;
     try {
       this.http
         .post(`${environment.apiBaseUrl}/billing/${endpoint}`, {

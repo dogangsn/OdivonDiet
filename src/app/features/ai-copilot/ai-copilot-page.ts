@@ -858,7 +858,7 @@ export class AiCopilotPage {
   readonly activeClientViews = computed(() =>
     this.diet.clientViews().filter((v) => v.client.status !== 'archived'),
   );
-  readonly selectedClientId = signal<string>(this.activeClients()[0]?.id ?? 'c-1');
+  readonly selectedClientId = signal<string>(this.activeClients()[0]?.id ?? '');
 
   // Autopilot state
   readonly gender = signal<Gender>('female');
@@ -959,7 +959,7 @@ export class AiCopilotPage {
   );
 
   // Growth / Lead Magnet state
-  readonly leads = signal<LeadCandidate[]>(this.ai.defaultLeads());
+  readonly leads = signal<LeadCandidate[]>(this.ai.defaultLeads(this.diet.isSample()));
   readonly servicePackages: ClinicServicePackage[] = this.ai.defaultServicePackages();
   readonly unconvertedLeadCount = computed(
     () => this.leads().filter((l) => !l.convertedClientId).length,

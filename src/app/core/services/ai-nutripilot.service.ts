@@ -1048,13 +1048,14 @@ export class AiNutripilotService {
   /**
    * Instagram / Web Metabolik Check-Up Hunisinden Gelen Örnek Potansiyel Danışanlar (Leads)
    */
-  defaultLeads(): LeadCandidate[] {
+  defaultLeads(includeSampleSeed = true): LeadCandidate[] {
     try {
       const saved = JSON.parse(localStorage.getItem('odivon:leads') ?? 'null') as LeadCandidate[] | null;
       if (saved && Array.isArray(saved) && saved.length > 0) return saved;
     } catch {
       // ignore storage errors
     }
+    if (!includeSampleSeed) return [];
     return [
       {
         id: 'lead-1',
