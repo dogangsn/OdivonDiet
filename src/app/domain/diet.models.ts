@@ -87,6 +87,11 @@ export interface Client {
   readonly bodyFatPct?: number | null;
   readonly waterTargetL?: number | null;
   readonly clinicalNotes?: string;
+  /** Assigned clinic service package and agreed pricing for this client. */
+  readonly packageId?: string;
+  readonly packageTitle?: string;
+  readonly packagePriceTl?: number | null;
+  readonly packageSessions?: number | null;
 }
 
 export interface Measurement {

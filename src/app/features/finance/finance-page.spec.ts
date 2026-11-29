@@ -8,6 +8,8 @@ import {
   FinanceStore,
   calculateTaxBreakdown,
 } from '../../core/finance/finance-store';
+import { ClientForm } from '../forms/client-form';
+import { QuickActions } from '../forms/quick-actions';
 import { FinancePage } from './finance-page';
 import { PaymentCheckoutPage } from './payment-checkout-page';
 
@@ -16,9 +18,61 @@ describe('FinancePage & PaymentCheckoutPage', () => {
     localStorage.clear();
     localStorage.removeItem(FINANCE_STORAGE_KEY);
     await TestBed.configureTestingModule({
-      imports: [FinancePage, PaymentCheckoutPage],
+      imports: [FinancePage, PaymentCheckoutPage, ClientForm],
       providers: [provideRouter([])],
     }).compileComponents();
+  });
+
+  it('defines a custom clinic package and assigns it with an online payment link inside ClientForm', async () => {
+    const finance = TestBed.inject(FinanceStore);
+    const qa = TestBed.inject(QuickActions);
+    const diet = TestBed.inject(DietStore);
+
+    const customPkg = finance.savePackage({
+      title: '10 Haftalık VIP Fonksiyonel Beslenme Paketi',
+      amountTl: 12500,
+      sessions: 10,
+      defaultInstallments: 6,
+      description: '10 seans özel klinik takip',
+    });
+
+    expect(finance.packageById(customPkg.id)?.amountTl).toBe(12500);
+
+    qa.open('client-new');
+    const fixture = TestBed.createComponent(ClientForm);
+    await fixture.whenStable();
+    const formComp = fixture.componentInstance;
+
+    formComp.onSelectClinicPackage(customPkg.id);
+    expect(formComp.model().packageTitle).toBe('10 Haftalık VIP Fonksiyonel Beslenme Paketi');
+    expect(formComp.model().packagePriceTl).toBe(12500);
+    expect(formComp.model().packageSessions).toBe(10);
+
+    formComp.patchModel({
+      firstName: 'Ceren',
+      lastName: 'Yılmaz',
+      email: 'ceren.yilmaz@klinik.com',
+      phone: '+90 532 111 22 33',
+      birthDate: '1994-06-15',
+      heightCm: 166,
+      startWeightKg: 72,
+      targetWeightKg: 60,
+      billingAction: 'online_link',
+      consent: true,
+    });
+    formComp.save();
+    await fixture.whenStable();
+
+    const savedClient = diet.clients().find((c) => c.email === 'ceren.yilmaz@klinik.com')!;
+    expect(savedClient).toBeDefined();
+    expect(savedClient.packageTitle).toBe('10 Haftalık VIP Fonksiyonel Beslenme Paketi');
+    expect(savedClient.packagePriceTl).toBe(12500);
+    expect(savedClient.packageSessions).toBe(10);
+
+    const clientPayments = finance.paymentsForClient(savedClient.id);
+    expect(clientPayments.length).toBe(1);
+    expect(clientPayments[0].amountTl).toBe(12500);
+    expect(clientPayments[0].status).toBe('pending');
   });
 
   it('starts empty for a real practice workspace and only shows real clients present in DietStore', () => {

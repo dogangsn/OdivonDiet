@@ -87,6 +87,23 @@ export interface PortalAccess {
   readonly status: PortalAccessStatus;
   readonly invitedAt: string | null;
   readonly activatedAt: string | null;
+  /** Generated or dietitian-assigned password for the client's portal login (`/portal/login`). */
+  readonly portalPassword?: string;
+}
+
+export function generatePortalPassword(): string {
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  const digits = String(1000 + (buf[0] % 9000));
+  return `ODV-${digits}`;
+}
+
+export function defaultPortalPasswordFor(clientId: string): string {
+  let hash = 0;
+  for (let i = 0; i < clientId.length; i++) {
+    hash = (hash * 31 + clientId.charCodeAt(i)) % 9000;
+  }
+  return `ODV-${1000 + Math.abs(hash)}`;
 }
 
 export const TASK_CATEGORY_LABELS: Record<TaskCategory, string> = {

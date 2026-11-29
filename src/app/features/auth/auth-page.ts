@@ -789,7 +789,7 @@ export class AuthPage {
     required(p.email);
     email(p.email);
     required(p.password);
-    minLength(p.password, 8);
+    minLength(p.password, this.isMember ? 4 : 8);
   });
   private readonly auth = inject(AuthStore);
   private readonly router = inject(Router);
@@ -802,11 +802,22 @@ export class AuthPage {
   readonly linkState = signal<'none' | 'checking' | 'done'>('none');
 
   constructor() {
+    const params = this.route.snapshot.queryParamMap;
+    if (this.isMember) {
+      const preEmail = params.get('email')?.trim() ?? '';
+      const preCode = params.get('code')?.trim() ?? '';
+      if (preEmail || preCode) {
+        this.model.update((m) => ({
+          ...m,
+          email: preEmail || m.email,
+          password: preCode || m.password,
+        }));
+      }
+    }
     if (!this.isVerify) return;
     this.tickResend();
     const timer = setInterval(() => this.tickResend(), 1000);
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
-    const params = this.route.snapshot.queryParamMap;
     const oobCode = params.get('oobCode');
     if (oobCode && params.get('mode') !== 'resetPassword') void this.applyLink(oobCode);
   }

@@ -20,6 +20,8 @@ import {
   REQUEST_STATUS_LABELS,
   REQUEST_TYPE_LABELS,
   UserRole,
+  defaultPortalPasswordFor,
+  generatePortalPassword,
 } from '../../domain/portal.models';
 import { DietStore } from './diet-store';
 import { createPortalSeed } from './portal-seed';
@@ -224,25 +226,34 @@ export class PortalStore {
   // ---- Portal access -------------------------------------------------------------------
 
   accessFor(clientId: string): PortalAccess {
-    return (
-      this.access().find((a) => a.clientId === clientId) ?? {
-        clientId,
-        status: 'none',
-        invitedAt: null,
-        activatedAt: null,
-      }
-    );
+    const found = this.access().find((a) => a.clientId === clientId);
+    if (found) {
+      return {
+        ...found,
+        portalPassword: found.portalPassword || defaultPortalPasswordFor(clientId),
+      };
+    }
+    return {
+      clientId,
+      status: 'none',
+      invitedAt: null,
+      activatedAt: null,
+      portalPassword: defaultPortalPasswordFor(clientId),
+    };
   }
 
-  /** Sends (or re-sends) the portal invitation. MainAPI e-mails the client a sign-up link. */
-  invite(clientId: string): void {
+  /** Sends (or re-sends) the portal invitation and provisions a portal login password. */
+  invite(clientId: string, customPassword?: string): PortalAccess {
     const now = new Date().toISOString();
     const current = this.accessFor(clientId);
+    const portalPassword =
+      customPassword?.trim() || current.portalPassword || generatePortalPassword();
     const next: PortalAccess = {
       clientId,
       status: current.activatedAt ? 'active' : 'invited',
       invitedAt: now,
       activatedAt: current.activatedAt,
+      portalPassword,
     };
     this.upsertAccess(next);
     this.diet.log('mail', 'primary', 'Portal daveti gönderildi', this.diet.clientName(clientId));
@@ -252,9 +263,45 @@ export class PortalStore {
       this.http
         .post(`${environment.apiBaseUrl}/diet/clients/${clientId}/portal/invite`, {
           email: client.email,
+          portalPassword,
         })
         .subscribe({ error: () => {} });
     }
+    return next;
+  }
+
+  /** Generates a brand-new portal login password for the client and enables portal access. */
+  regeneratePortalPassword(clientId: string, customPassword?: string): string {
+    const newPass = customPassword?.trim() || generatePortalPassword();
+    const current = this.accessFor(clientId);
+    const now = new Date().toISOString();
+    const next: PortalAccess = {
+      clientId,
+      status: current.status === 'active' ? 'active' : 'invited',
+      invitedAt: current.invitedAt ?? now,
+      activatedAt: current.activatedAt,
+      portalPassword: newPass,
+    };
+    this.upsertAccess(next);
+    this.diet.log(
+      'key',
+      'info',
+      'Danışan portal parolası yenilendi',
+      this.diet.clientName(clientId),
+    );
+    return newPass;
+  }
+
+  portalLoginUrlFor(email: string, password?: string): string {
+    const origin =
+      typeof window !== 'undefined' && window.location?.origin
+        ? window.location.origin
+        : 'https://diet.odivon.com';
+    const params = new URLSearchParams();
+    if (email.trim()) params.set('email', email.trim());
+    if (password?.trim()) params.set('code', password.trim());
+    const qs = params.toString();
+    return `${origin}/portal/login${qs ? '?' + qs : ''}`;
   }
 
   disable(clientId: string): void {

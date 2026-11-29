@@ -26,7 +26,7 @@ import { Avatar } from '../../shared/ui/avatar';
 import { PageHeader } from '../../shared/ui/page-header';
 import { QuickActions } from '../forms/quick-actions';
 
-export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
+export type FinanceTab = 'links' | 'packages' | 'history' | 'accounting' | 'ledger';
 
 @Component({
   selector: 'app-finance-page',
@@ -159,7 +159,18 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
             (click)="activeTab.set('links')"
           >
             <span class="material-symbols-rounded !text-[18px]">add_link</span>
-            <span>Online Ödeme Linki Hazırla</span>
+            <span>Online Ödeme Linki</span>
+          </button>
+          <button
+            type="button"
+            class="odv-segment-item"
+            data-testid="tab-packages"
+            [attr.aria-pressed]="activeTab() === 'packages'"
+            (click)="activeTab.set('packages')"
+          >
+            <span class="material-symbols-rounded !text-[18px]">inventory_2</span>
+            <span>Klinik Paket Tanımları</span>
+            <span class="tabular text-xs text-slate-400">({{ finance.packages().length }})</span>
           </button>
           <button
             type="button"
@@ -169,7 +180,7 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
             (click)="activeTab.set('history')"
           >
             <span class="material-symbols-rounded !text-[18px]">history_edu</span>
-            <span>Danışan Ödeme Geçmişi</span>
+            <span>Ödeme Geçmişi</span>
             <span class="tabular text-xs text-slate-400">({{ finance.payments().length }})</span>
           </button>
           <button
@@ -228,9 +239,18 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
 
             <!-- Hazır Paket Şablonları -->
             <div>
-              <span class="odv-label mb-2 block">Hızlı Paket Şablonu Seçin (veya aşağıdan özelleştirin)</span>
+              <div class="mb-2 flex items-center justify-between gap-2">
+                <span class="odv-label !mb-0">Klinik Hizmet Paketi Seçin</span>
+                <button
+                  type="button"
+                  class="text-xs font-bold text-violet-600 hover:underline dark:text-violet-300"
+                  (click)="activeTab.set('packages')"
+                >
+                  + Paketleri & Fiyatları Yönet
+                </button>
+              </div>
               <div class="grid gap-2 sm:grid-cols-2">
-                @for (preset of finance.presets; track preset.id) {
+                @for (preset of finance.packages(); track preset.id) {
                   <button
                     type="button"
                     class="flex flex-col items-start rounded-xl border p-3 text-start transition"
@@ -527,6 +547,161 @@ export type FinanceTab = 'links' | 'history' | 'accounting' | 'ledger';
                 }
               </ul>
             </div>
+          </section>
+        </div>
+      }
+
+      <!-- TAB 1.5: KLİNİK PAKET & FİYAT TANIMLARI -->
+      @if (activeTab() === 'packages') {
+        <div class="grid gap-6 xl:grid-cols-12" data-testid="clinic-packages-studio">
+          <!-- Sol: Yeni Paket Tanımla / Düzenle Formu -->
+          <section class="odv-card space-y-4 p-6 xl:col-span-5">
+            <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <span class="odv-eyebrow">İşletme & Diyetisyen Fiyatlandırma</span>
+                <h2 class="text-base font-extrabold text-slate-900 dark:text-white">
+                  {{ pkgEditId() ? 'Klinik Paketini Düzenle' : 'Yeni Klinik Hizmet Paketi Tanımla' }}
+                </h2>
+                <p class="mt-0.5 text-xs text-slate-500">
+                  Tanımladığınız paketler "Yeni Danışan Ekle" modalında ve online ödeme linki ekranında otomatik listelenir.
+                </p>
+              </div>
+              @if (pkgEditId()) {
+                <button
+                  type="button"
+                  class="odv-btn-ghost !min-h-8 text-xs"
+                  (click)="resetPackageForm()"
+                >
+                  Yeni Moda Geç
+                </button>
+              }
+            </div>
+
+            <label class="block">
+              <span class="odv-label">Paket Adı *</span>
+              <input
+                type="text"
+                class="odv-input"
+                data-testid="pkg-title-input"
+                [value]="pkgTitle()"
+                (input)="pkgTitle.set($any($event.target).value)"
+                placeholder="Örn. 8 Haftalık Online Diyet & InBody Paketi"
+              />
+            </label>
+
+            <div class="grid gap-3 sm:grid-cols-3">
+              <label class="block">
+                <span class="odv-label">Paket Ücreti (₺) *</span>
+                <input
+                  type="number"
+                  min="50"
+                  step="50"
+                  class="odv-input tabular font-bold"
+                  data-testid="pkg-amount-input"
+                  [value]="pkgAmountTl()"
+                  (input)="pkgAmountTl.set(+$any($event.target).value || 0)"
+                />
+              </label>
+
+              <label class="block">
+                <span class="odv-label">Seans Sayısı *</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="52"
+                  class="odv-input tabular"
+                  data-testid="pkg-sessions-input"
+                  [value]="pkgSessions()"
+                  (input)="pkgSessions.set(+$any($event.target).value || 1)"
+                />
+              </label>
+
+              <label class="block">
+                <span class="odv-label">Taksit İzni</span>
+                <select
+                  class="odv-input"
+                  [value]="pkgInstallments()"
+                  (change)="pkgInstallments.set(+$any($event.target).value === 3 ? 3 : +$any($event.target).value === 6 ? 6 : 1)"
+                >
+                  <option [value]="1">Tek Çekim</option>
+                  <option [value]="3">3 Taksit</option>
+                  <option [value]="6">6 Taksit</option>
+                </select>
+              </label>
+            </div>
+
+            <label class="block">
+              <span class="odv-label">Paket İçeriği / Kapsam Açıklaması</span>
+              <textarea
+                class="odv-input min-h-20 text-xs"
+                [value]="pkgDescription()"
+                (input)="pkgDescription.set($any($event.target).value)"
+                placeholder="Haftalık tartı ve BIA analizi, kişiye özel beslenme listesi, 7/24 portal mesajlaşma…"
+              ></textarea>
+            </label>
+
+            <button
+              type="button"
+              class="odv-btn-primary w-full justify-center"
+              data-testid="save-clinic-package-btn"
+              (click)="saveClinicPackage()"
+            >
+              <span class="material-symbols-rounded !text-lg">save</span>
+              {{ pkgEditId() ? 'Paket Değişikliklerini Kaydet' : 'Klinik Paketini Kaydet' }}
+            </button>
+          </section>
+
+          <!-- Sağ: Tanımlı Klinik Paketleri Listesi -->
+          <section class="odv-card p-6 xl:col-span-7">
+            <div class="mb-4 flex items-center justify-between border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div>
+                <h3 class="text-base font-extrabold text-slate-900 dark:text-white">
+                  Tanımlı Klinik Paketleri ({{ finance.packages().length }})
+                </h3>
+                <p class="text-xs text-slate-500">
+                  Danışan kaydında ve tahsilat linklerinde kullanılan aktif paketleriniz
+                </p>
+              </div>
+            </div>
+
+            <ul class="divide-y divide-slate-100 dark:divide-slate-800">
+              @for (pkg of finance.packages(); track pkg.id) {
+                <li class="flex flex-wrap items-start justify-between gap-3 py-4 first:pt-0 last:pb-0">
+                  <div class="min-w-0 flex-1">
+                    <div class="flex flex-wrap items-center gap-2">
+                      <strong class="text-sm font-extrabold text-slate-900 dark:text-white">
+                        {{ pkg.title }}
+                      </strong>
+                      <span class="odv-badge odv-tone-info">{{ pkg.sessions }} Seans</span>
+                      <span class="odv-badge odv-tone-neutral">
+                        {{ pkg.defaultInstallments === 1 ? 'Tek Çekim' : pkg.defaultInstallments + ' Taksit' }}
+                      </span>
+                    </div>
+                    <p class="mt-1 text-xs text-slate-500">{{ pkg.description }}</p>
+                  </div>
+                  <div class="flex items-center gap-2">
+                    <strong class="tabular text-base font-black text-violet-700 dark:text-violet-300">
+                      {{ pkg.amountTl | number: '1.0-0' }} ₺
+                    </strong>
+                    <button
+                      type="button"
+                      class="odv-btn-soft !min-h-8 !px-2.5 text-xs"
+                      (click)="editClinicPackage(pkg)"
+                    >
+                      <span class="material-symbols-rounded !text-sm">edit</span>Düzenle
+                    </button>
+                    <button
+                      type="button"
+                      class="odv-btn-ghost !min-h-8 !px-2 text-slate-400 hover:text-rose-600"
+                      title="Paketi sil"
+                      (click)="removeClinicPackage(pkg.id)"
+                    >
+                      <span class="material-symbols-rounded !text-base">delete</span>
+                    </button>
+                  </div>
+                </li>
+              }
+            </ul>
           </section>
         </div>
       }
@@ -1369,6 +1544,14 @@ export class FinancePage implements OnInit {
   readonly expenseSupplier = signal<string>('');
   readonly expenseDate = signal<string>(isoDate(new Date()));
 
+  // Clinic Package Definition signals
+  readonly pkgEditId = signal<string | null>(null);
+  readonly pkgTitle = signal<string>('');
+  readonly pkgAmountTl = signal<number>(4500);
+  readonly pkgSessions = signal<number>(4);
+  readonly pkgInstallments = signal<1 | 3 | 6>(1);
+  readonly pkgDescription = signal<string>('');
+
   readonly effectiveLinkClientId = computed(() => {
     const chosen = this.linkClientId();
     const views = this.store.clientViews();
@@ -1641,5 +1824,49 @@ export class FinancePage implements OnInit {
   removeExpense(id: string): void {
     this.finance.deleteExpense(id);
     this.notify.info('Gider kaydı silindi');
+  }
+
+  saveClinicPackage(): void {
+    if (!this.pkgTitle().trim() || this.pkgAmountTl() < 50) {
+      this.notify.warning('Eksik paket bilgisi', 'Lütfen paket adı ve en az 50 ₺ ücret girin.');
+      return;
+    }
+    const saved = this.finance.savePackage({
+      id: this.pkgEditId() ?? undefined,
+      title: this.pkgTitle(),
+      amountTl: this.pkgAmountTl(),
+      sessions: this.pkgSessions(),
+      defaultInstallments: this.pkgInstallments(),
+      description: this.pkgDescription(),
+    });
+    this.resetPackageForm();
+    this.notify.success(
+      'Klinik paketi kaydedildi',
+      `${saved.title} (${saved.sessions} seans · ${saved.amountTl} ₺) danışan ekleme ve ödeme ekranlarında aktif.`,
+    );
+  }
+
+  editClinicPackage(pkg: ServicePackagePreset): void {
+    this.pkgEditId.set(pkg.id);
+    this.pkgTitle.set(pkg.title);
+    this.pkgAmountTl.set(pkg.amountTl);
+    this.pkgSessions.set(pkg.sessions);
+    this.pkgInstallments.set(pkg.defaultInstallments);
+    this.pkgDescription.set(pkg.description);
+  }
+
+  resetPackageForm(): void {
+    this.pkgEditId.set(null);
+    this.pkgTitle.set('');
+    this.pkgAmountTl.set(4500);
+    this.pkgSessions.set(4);
+    this.pkgInstallments.set(1);
+    this.pkgDescription.set('');
+  }
+
+  removeClinicPackage(id: string): void {
+    this.finance.deletePackage(id);
+    if (this.pkgEditId() === id) this.resetPackageForm();
+    this.notify.info('Hizmet paketi kaldırıldı');
   }
 }

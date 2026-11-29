@@ -142,6 +142,11 @@ export const routes: Routes = [
           import('./features/messages/messages-page').then((m) => m.MessagesPage),
       },
       {
+        path: 'crm',
+        title: 'CRM, Şablonlar & Mobil Portal Giriş Yönetimi · OdivonDiet',
+        loadComponent: () => import('./features/crm/crm-page').then((m) => m.CrmPage),
+      },
+      {
         path: 'requests',
         title: 'Talepler · OdivonDiet',
         loadComponent: () =>

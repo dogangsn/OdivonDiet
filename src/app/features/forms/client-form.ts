@@ -1,9 +1,18 @@
+import { DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { FormField, email, form, max, min, required, submit } from '@angular/forms/signals';
 import { SubscriptionStore } from '../../core/billing/subscription-store';
+import { CrmStore } from '../../core/crm/crm-store';
 import { DietStore } from '../../core/data/diet-store';
+import { PortalStore } from '../../core/data/portal-store';
+import {
+  FinanceStore,
+  PaymentMethod,
+  SERVICE_PACKAGE_PRESETS,
+} from '../../core/finance/finance-store';
 import { Notify } from '../../core/notify/notify';
+import { generatePortalPassword } from '../../domain/portal.models';
 import {
   ageFrom,
   bmi,
@@ -67,6 +76,15 @@ interface ClientDraft {
   waterTargetL: number | null;
   activity: ActivityLevel;
   program: ProgramType;
+  packageId: string;
+  packageTitle: string;
+  packagePriceTl: number | null;
+  packageSessions: number | null;
+  billingAction: 'online_link' | 'paid_now' | 'later';
+  billingInstallments: 1 | 3 | 6;
+  billingMethod: PaymentMethod;
+  portalPassword: string;
+  sendWelcomeCredentials: boolean;
   conditions: string;
   allergies: string;
   clinicalNotes: string;
@@ -74,6 +92,7 @@ interface ClientDraft {
 }
 
 function emptyDraft(): ClientDraft {
+  const firstPkg = SERVICE_PACKAGE_PRESETS[0];
   return {
     firstName: '',
     lastName: '',
@@ -90,6 +109,15 @@ function emptyDraft(): ClientDraft {
     waterTargetL: null,
     activity: 'light',
     program: 'weight_loss',
+    packageId: firstPkg.id,
+    packageTitle: firstPkg.title,
+    packagePriceTl: firstPkg.amountTl,
+    packageSessions: firstPkg.sessions,
+    billingAction: 'online_link',
+    billingInstallments: firstPkg.defaultInstallments,
+    billingMethod: 'card_pos',
+    portalPassword: generatePortalPassword(),
+    sendWelcomeCredentials: true,
     conditions: '',
     allergies: '',
     clinicalNotes: '',
@@ -99,7 +127,7 @@ function emptyDraft(): ClientDraft {
 
 @Component({
   selector: 'app-client-form',
-  imports: [SlideOver, FormField, FormsModule],
+  imports: [SlideOver, FormField, FormsModule, DecimalPipe],
   template: `
     <app-slide-over
       [open]="open()"
@@ -326,6 +354,291 @@ function emptyDraft(): ClientDraft {
         }
       </fieldset>
 
+      <fieldset class="odv-card border-violet-200/80 p-5 dark:border-violet-900/50" data-testid="client-form-package-fieldset">
+        <legend class="sr-only">Hizmet paketi ve ücretlendirme</legend>
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <span class="odv-eyebrow text-violet-600 dark:text-violet-300">Klinik Paket & Tahsilat</span>
+            <h3 class="odv-section-title text-sm">
+              Dahil Olduğu Hizmet Paketi, Seans Hakkı & Ücretlendirme
+            </h3>
+          </div>
+          <button
+            type="button"
+            class="odv-btn-soft !min-h-8 !px-3 text-xs font-bold"
+            (click)="inlineNewPkgOpen.set(!inlineNewPkgOpen())"
+          >
+            <span class="material-symbols-rounded !text-base">add_box</span>
+            {{ inlineNewPkgOpen() ? 'Vazgeç' : '+ Yeni Klinik Paketi Tanımla' }}
+          </button>
+        </div>
+
+        @if (inlineNewPkgOpen()) {
+          <div class="mb-4 space-y-3 rounded-xl border border-violet-300 bg-violet-50/50 p-3.5 dark:border-violet-800 dark:bg-violet-950/30">
+            <span class="block text-xs font-extrabold text-violet-800 dark:text-violet-200">
+              İşletme / Klinik İçin Yeni Hizmet Paketi Şablonu Kaydet
+            </span>
+            <div class="grid gap-2.5 sm:grid-cols-3">
+              <label class="block sm:col-span-1">
+                <span class="odv-label">Yeni Paket Adı</span>
+                <input
+                  type="text"
+                  class="odv-input text-xs"
+                  [ngModel]="newPkgTitle()"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="newPkgTitle.set($event)"
+                  placeholder="Örn. 6 Haftalık Online Diyet"
+                />
+              </label>
+              <label class="block">
+                <span class="odv-label">Paket Ücreti (₺)</span>
+                <input
+                  type="number"
+                  min="50"
+                  step="50"
+                  class="odv-input tabular text-xs font-bold"
+                  [ngModel]="newPkgPriceTl()"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="newPkgPriceTl.set(+$event || 0)"
+                />
+              </label>
+              <label class="block">
+                <span class="odv-label">Seans Sayısı</span>
+                <input
+                  type="number"
+                  min="1"
+                  max="52"
+                  class="odv-input tabular text-xs"
+                  [ngModel]="newPkgSessions()"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="newPkgSessions.set(+$event || 1)"
+                />
+              </label>
+            </div>
+            <div class="flex justify-end">
+              <button
+                type="button"
+                class="odv-btn-primary !min-h-8 !px-3 text-xs"
+                (click)="createInlineClinicPackage()"
+              >
+                <span class="material-symbols-rounded !text-sm">save</span>
+                Paketi Kliniğe Kaydet ve Bu Danışana Seç
+              </button>
+            </div>
+          </div>
+        }
+
+        <div class="grid gap-4 sm:grid-cols-3">
+          <label class="block sm:col-span-3">
+            <span class="odv-label">Klinik Hizmet Paketi Seçin</span>
+            <select
+              class="odv-input"
+              data-testid="client-package-select"
+              [ngModel]="model().packageId"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="onSelectClinicPackage($event)"
+            >
+              @for (pkg of finance.packages(); track pkg.id) {
+                <option [value]="pkg.id">
+                  {{ pkg.title }} — {{ pkg.sessions }} Seans · {{ pkg.amountTl | number: '1.0-0' }} ₺
+                </option>
+              }
+              <option value="custom">Özel Paket / Danışana Özel Fiyatlandırma</option>
+            </select>
+          </label>
+
+          <label class="block sm:col-span-1">
+            <span class="odv-label">Paket / Hizmet Adı</span>
+            <input
+              type="text"
+              class="odv-input text-xs"
+              [ngModel]="model().packageTitle"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="patchModel({ packageTitle: $event })"
+              placeholder="Örn. 4 Haftalık Online Diyet"
+            />
+          </label>
+
+          <label class="block">
+            <span class="odv-label">Danışan Paket Ücreti (₺)</span>
+            <input
+              type="number"
+              min="0"
+              step="50"
+              class="odv-input tabular font-bold"
+              data-testid="client-package-price-input"
+              [ngModel]="model().packagePriceTl"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="patchModel({ packagePriceTl: $event ? +$event : null })"
+            />
+          </label>
+
+          <label class="block">
+            <span class="odv-label">Pakete Dahil Seans Hakkı</span>
+            <input
+              type="number"
+              min="1"
+              max="52"
+              class="odv-input tabular"
+              data-testid="client-package-sessions-input"
+              [ngModel]="model().packageSessions"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="patchModel({ packageSessions: $event ? +$event : null })"
+            />
+          </label>
+        </div>
+
+        <!-- Tahsilat / Ödeme Linki Seçeneği -->
+        <div class="mt-4 rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 dark:border-slate-800 dark:bg-slate-900/50">
+          <span class="odv-label mb-2 block">Ücretlendirme & Tahsilat İşlemi</span>
+          <div class="grid gap-2 sm:grid-cols-3">
+            <button
+              type="button"
+              class="flex flex-col items-start rounded-xl border p-2.5 text-start text-xs transition"
+              data-testid="billing-action-online-link"
+              [class.border-violet-600]="model().billingAction === 'online_link'"
+              [class.bg-violet-50]="model().billingAction === 'online_link'"
+              [class.dark:bg-violet-950/40]="model().billingAction === 'online_link'"
+              (click)="patchModel({ billingAction: 'online_link' })"
+            >
+              <strong class="flex items-center gap-1 font-extrabold text-slate-900 dark:text-white">
+                <span class="material-symbols-rounded !text-base text-violet-600">add_link</span>
+                Online Ödeme Linki Üret
+              </strong>
+              <span class="mt-0.5 text-[11px] text-slate-500">
+                Kaydedince PayTR ödeme linki üretir ve portala gönderir
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="flex flex-col items-start rounded-xl border p-2.5 text-start text-xs transition"
+              data-testid="billing-action-paid-now"
+              [class.border-emerald-600]="model().billingAction === 'paid_now'"
+              [class.bg-emerald-50]="model().billingAction === 'paid_now'"
+              [class.dark:bg-emerald-950/40]="model().billingAction === 'paid_now'"
+              (click)="patchModel({ billingAction: 'paid_now' })"
+            >
+              <strong class="flex items-center gap-1 font-extrabold text-slate-900 dark:text-white">
+                <span class="material-symbols-rounded !text-base text-emerald-600">payments</span>
+                Peşin / POS Tahsil Edildi
+              </strong>
+              <span class="mt-0.5 text-[11px] text-slate-500">
+                Ücreti tahsil edildi olarak kasaya ve e-SMM'e işler
+              </span>
+            </button>
+
+            <button
+              type="button"
+              class="flex flex-col items-start rounded-xl border p-2.5 text-start text-xs transition"
+              data-testid="billing-action-later"
+              [class.border-slate-500]="model().billingAction === 'later'"
+              [class.bg-white]="model().billingAction === 'later'"
+              [class.dark:bg-slate-800]="model().billingAction === 'later'"
+              (click)="patchModel({ billingAction: 'later' })"
+            >
+              <strong class="flex items-center gap-1 font-extrabold text-slate-900 dark:text-white">
+                <span class="material-symbols-rounded !text-base text-slate-500">schedule</span>
+                Sadece Paketi Tanımla
+              </strong>
+              <span class="mt-0.5 text-[11px] text-slate-500">
+                Paketi danışana atar, ödeme kaydını daha sonra açar
+              </span>
+            </button>
+          </div>
+
+          @if (model().billingAction === 'online_link') {
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 text-xs dark:border-slate-800">
+              <span class="text-slate-600 dark:text-slate-300">
+                Danışan için <strong class="tabular">{{ model().packagePriceTl ?? 0 | number: '1.0-0' }} ₺</strong> tutarında online ödeme linki üretilecek.
+              </span>
+              <label class="flex items-center gap-2">
+                <span class="font-semibold text-slate-500">Taksit İzni:</span>
+                <select
+                  class="odv-input !w-auto !py-1 text-xs"
+                  [ngModel]="model().billingInstallments"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="patchModel({ billingInstallments: +$event === 3 ? 3 : +$event === 6 ? 6 : 1 })"
+                >
+                  <option [value]="1">Tek Çekim</option>
+                  <option [value]="3">3 Taksit</option>
+                  <option [value]="6">6 Taksit</option>
+                </select>
+              </label>
+            </div>
+          }
+
+          @if (model().billingAction === 'paid_now') {
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/80 pt-3 text-xs dark:border-slate-800">
+              <span class="text-emerald-700 dark:text-emerald-300">
+                <strong class="tabular">{{ model().packagePriceTl ?? 0 | number: '1.0-0' }} ₺</strong> tahsilat makbuzu ve e-SMM kaydı oluşturulacak.
+              </span>
+              <label class="flex items-center gap-2">
+                <span class="font-semibold text-slate-500">Tahsilat Yöntemi:</span>
+                <select
+                  class="odv-input !w-auto !py-1 text-xs"
+                  [ngModel]="model().billingMethod"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="patchModel({ billingMethod: $event })"
+                >
+                  <option value="card_pos">Klinik POS / Kredi Kartı</option>
+                  <option value="bank_transfer">Havale / EFT (FAST)</option>
+                  <option value="cash">Nakit</option>
+                </select>
+              </label>
+            </div>
+          }
+        </div>
+
+        <!-- Mobil Portal Giriş Bilgileri (Kullanıcı Adı, Parola & QR İndirme Linki) -->
+        <div class="mt-4 rounded-xl border border-emerald-200/80 bg-emerald-50/40 p-3.5 dark:border-emerald-900/50 dark:bg-emerald-950/20">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span class="block text-xs font-extrabold text-emerald-900 dark:text-emerald-200">
+                Danışan Portalı Giriş Bilgileri & Mobil QR İndirme Paketi
+              </span>
+              <span class="text-[11px] text-slate-500">
+                Kullanıcı adı olarak danışanın e-posta adresi ({{ model().email || 'ornek@mail.com' }}) kullanılır.
+              </span>
+            </div>
+            <div class="flex items-center gap-2">
+              <label class="flex items-center gap-1.5 text-xs">
+                <span class="font-semibold text-slate-600 dark:text-slate-300">Giriş Parolası:</span>
+                <input
+                  type="text"
+                  class="odv-input !w-32 !py-1 font-mono text-xs font-bold"
+                  data-testid="client-form-portal-password"
+                  [ngModel]="model().portalPassword"
+                  [ngModelOptions]="{ standalone: true }"
+                  (ngModelChange)="patchModel({ portalPassword: $event })"
+                />
+              </label>
+              <button
+                type="button"
+                class="odv-btn-soft !min-h-7 !px-2 text-[11px]"
+                title="Yeni parola üret"
+                (click)="refreshDraftPassword()"
+              >
+                <span class="material-symbols-rounded !text-sm">autorenew</span>
+              </button>
+            </div>
+          </div>
+
+          <label class="mt-2.5 flex items-center gap-2 text-xs">
+            <input
+              type="checkbox"
+              class="size-4 accent-emerald-600"
+              [ngModel]="model().sendWelcomeCredentials"
+              [ngModelOptions]="{ standalone: true }"
+              (ngModelChange)="patchModel({ sendWelcomeCredentials: $event })"
+            />
+            <span class="font-medium text-slate-700 dark:text-slate-200">
+              Kayıt tamamlanınca <b>Mobil Uygulama QR Kodu</b>, <b>Kullanıcı Adı</b> ve <b>Parola</b> bilgisini CRM Hoş Geldin şablonuyla otomatik hazırla ve gönder
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
       <fieldset class="odv-card p-5">
         <legend class="sr-only">Sağlık öyküsü</legend>
         <h3 class="odv-section-title mb-4 text-sm">Klinik sağlık öyküsü, tanılar ve alerjenler</h3>
@@ -404,7 +717,10 @@ function emptyDraft(): ClientDraft {
 })
 export class ClientForm {
   readonly qa = inject(QuickActions);
+  readonly finance = inject(FinanceStore);
+  private readonly crm = inject(CrmStore);
   private readonly store = inject(DietStore);
+  private readonly portal = inject(PortalStore);
   private readonly notify = inject(Notify);
   private readonly subs = inject(SubscriptionStore);
   readonly open = computed(() => {
@@ -416,6 +732,11 @@ export class ClientForm {
   readonly programOptions = Object.entries(PROGRAM_LABELS);
   readonly commonConditions = COMMON_CONDITIONS;
   readonly commonAllergies = COMMON_ALLERGIES;
+
+  readonly inlineNewPkgOpen = signal(false);
+  readonly newPkgTitle = signal('');
+  readonly newPkgPriceTl = signal(4500);
+  readonly newPkgSessions = signal(4);
 
   readonly model = signal<ClientDraft>(emptyDraft());
   private readonly initial = signal<ClientDraft>(emptyDraft());
@@ -484,6 +805,44 @@ export class ClientForm {
     this.model.update((v) => ({ ...v, ...patch }));
   }
 
+  refreshDraftPassword(): void {
+    this.patchModel({ portalPassword: generatePortalPassword() });
+  }
+
+  onSelectClinicPackage(pkgId: string): void {
+    if (pkgId === 'custom') {
+      this.patchModel({ packageId: 'custom' });
+      return;
+    }
+    const pkg = this.finance.packageById(pkgId);
+    if (!pkg) return;
+    this.patchModel({
+      packageId: pkg.id,
+      packageTitle: pkg.title,
+      packagePriceTl: pkg.amountTl,
+      packageSessions: pkg.sessions,
+      billingInstallments: pkg.defaultInstallments,
+    });
+  }
+
+  createInlineClinicPackage(): void {
+    const title = this.newPkgTitle().trim();
+    if (!title || this.newPkgPriceTl() < 50) {
+      this.notify.warning('Eksik paket bilgisi', 'Lütfen paket adı ve en az 50 ₺ ücret girin.');
+      return;
+    }
+    const created = this.finance.savePackage({
+      title,
+      amountTl: this.newPkgPriceTl(),
+      sessions: this.newPkgSessions(),
+      defaultInstallments: 1,
+    });
+    this.onSelectClinicPackage(created.id);
+    this.newPkgTitle.set('');
+    this.inlineNewPkgOpen.set(false);
+    this.notify.success('Yeni klinik paketi tanımlandı ve seçildi', created.title);
+  }
+
   toggleConditionChip(item: string): void {
     const list = splitList(this.model().conditions);
     const exists = list.some((x) => x.toLocaleLowerCase('tr') === item.toLocaleLowerCase('tr'));
@@ -534,6 +893,10 @@ export class ClientForm {
         bodyFatPct: v.bodyFatPct ?? undefined,
         waterTargetL: v.waterTargetL ?? waterNeedLiters(v.startWeightKg!, v.activity),
         clinicalNotes: v.clinicalNotes.trim() || undefined,
+        packageId: v.packageId || undefined,
+        packageTitle: v.packageTitle.trim() || undefined,
+        packagePriceTl: v.packagePriceTl ?? undefined,
+        packageSessions: v.packageSessions ?? 4,
         activity: v.activity,
         program: v.program,
         conditions: splitList(v.conditions),
@@ -541,16 +904,65 @@ export class ClientForm {
         consentAt: v.consent ? (existing?.consentAt ?? isoDate(new Date())) : null,
         status: existing?.status ?? 'active',
       });
-      this.notify.success(
-        existing ? 'Değişiklikler kaydedildi' : 'Danışan eklendi',
-        `${saved.firstName} ${saved.lastName}`,
-      );
+
+      const fullName = `${saved.firstName} ${saved.lastName}`.trim();
+      const pkgTitle = v.packageTitle.trim() || PROGRAM_LABELS[v.program];
+      const pkgPrice = v.packagePriceTl ?? 0;
+
+      if (v.sendWelcomeCredentials) {
+        this.crm.provisionAndSendWelcomeOnRegister(saved, v.portalPassword);
+      } else {
+        this.portal.invite(saved.id, v.portalPassword);
+      }
+
+      if (pkgPrice >= 50 && v.billingAction === 'online_link') {
+        const payLink = this.finance.createPaymentLink({
+          clientId: saved.id,
+          clientName: fullName,
+          clientEmail: saved.email,
+          clientPhone: saved.phone,
+          title: pkgTitle,
+          amountTl: pkgPrice,
+          installments: v.billingInstallments,
+        });
+        const url = this.finance.paymentUrlFor(payLink.token);
+        this.portal.sendMessage(
+          saved.id,
+          'dietitian',
+          'Uzm. Diyetisyen',
+          `Merhaba ${fullName}, "${pkgTitle}" (${pkgPrice} ₺) paketiniz tanımlandı. Güvenli online ödeme bağlantınız: ${url}`,
+        );
+        this.notify.success(
+          existing ? 'Danışan ve ödeme linki güncellendi' : 'Danışan eklendi & ödeme linki üretildi',
+          `${fullName} · ${payLink.token} (${pkgPrice} ₺)`,
+        );
+      } else if (pkgPrice >= 50 && v.billingAction === 'paid_now') {
+        const rec = this.finance.recordManualPayment({
+          clientId: saved.id,
+          clientName: fullName,
+          clientEmail: saved.email,
+          clientPhone: saved.phone,
+          title: pkgTitle,
+          amountTl: pkgPrice,
+          method: v.billingMethod,
+        });
+        this.notify.success(
+          existing ? 'Danışan ve tahsilat kaydedildi' : 'Danışan eklendi & tahsilat işlendi',
+          `${fullName} · ${rec.gibDocNo ?? rec.receiptNo} (${pkgPrice} ₺)`,
+        );
+      } else {
+        this.notify.success(
+          existing ? 'Değişiklikler kaydedildi' : 'Danışan eklendi',
+          `${fullName} (${pkgTitle})`,
+        );
+      }
       this.qa.open('client-detail', saved.id);
     });
   }
 
   private load(clientId?: string): void {
     const client = clientId ? this.store.clients().find((c) => c.id === clientId) : undefined;
+    const defaultPkg = this.finance.packages()[0] ?? SERVICE_PACKAGE_PRESETS[0];
     const draft: ClientDraft = client
       ? {
           firstName: client.firstName,
@@ -568,12 +980,28 @@ export class ClientForm {
           waterTargetL: client.waterTargetL ?? null,
           activity: client.activity,
           program: client.program,
+          packageId: client.packageId ?? defaultPkg.id,
+          packageTitle: client.packageTitle ?? defaultPkg.title,
+          packagePriceTl: client.packagePriceTl ?? defaultPkg.amountTl,
+          packageSessions: client.packageSessions ?? defaultPkg.sessions,
+          billingAction: 'later',
+          billingInstallments: defaultPkg.defaultInstallments,
+          billingMethod: 'card_pos',
+          portalPassword: this.portal.accessFor(client.id).portalPassword ?? generatePortalPassword(),
+          sendWelcomeCredentials: false,
           conditions: client.conditions.join(', '),
           allergies: client.allergies.join(', '),
           clinicalNotes: client.clinicalNotes ?? '',
           consent: Boolean(client.consentAt),
         }
-      : emptyDraft();
+      : {
+          ...emptyDraft(),
+          packageId: defaultPkg.id,
+          packageTitle: defaultPkg.title,
+          packagePriceTl: defaultPkg.amountTl,
+          packageSessions: defaultPkg.sessions,
+          billingInstallments: defaultPkg.defaultInstallments,
+        };
     this.model.set(draft);
     this.initial.set(draft);
     this.f().reset();

@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
 import { SubscriptionStore } from '../../core/billing/subscription-store';
+import { CrmStore, buildQrMatrix } from '../../core/crm/crm-store';
 import { DietStore } from '../../core/data/diet-store';
 import { PortalStore } from '../../core/data/portal-store';
 import {
@@ -218,32 +219,43 @@ import { Notify } from '../../core/notify/notify';
         <section class="odv-card p-5" aria-label="Danışan portalı">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h4 class="odv-section-title text-sm">Danışan portalı</h4>
+              <h4 class="odv-section-title text-sm">Danışan Portalı, Giriş Parolası & Mobil QR</h4>
               <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                 <span class="odv-badge" [class]="accessTone()">{{ accessLabels[access().status] }}</span>
-                @if (access().invitedAt && access().status === 'invited') {
-                  <span>Davet: {{ access().invitedAt | date: 'd MMM' }}</span>
-                }
+                <span>Kullanıcı: <strong class="text-slate-700 dark:text-slate-200">{{ v.client.email }}</strong></span>
+                <span>Parola: <strong class="font-mono text-violet-700 dark:text-violet-300">{{ access().portalPassword }}</strong></span>
                 <span>{{ portalStats().openTasks }} açık görev</span>
-                <span>{{ portalStats().openRequests }} açık talep</span>
-                @if (portalStats().unread) {
-                  <span class="font-bold text-violet-600">{{ portalStats().unread }} okunmamış mesaj</span>
-                }
               </p>
             </div>
             <div class="flex flex-wrap gap-1.5">
-              <button type="button" class="odv-btn-soft" (click)="goToChat(v.client.id)">
+              <button
+                type="button"
+                class="odv-btn-soft !min-h-8 !px-3 text-xs font-bold"
+                (click)="qrCardOpen.set(!qrCardOpen())"
+              >
+                <span class="material-symbols-rounded !text-base">qr_code_2</span>
+                {{ qrCardOpen() ? 'QR Kartı Gizle' : 'Mobil QR & Parola Kartı' }}
+              </button>
+              <button
+                type="button"
+                class="odv-btn-soft !min-h-8 !px-3 text-xs"
+                (click)="goToCrm(v.client.id)"
+              >
+                <span class="material-symbols-rounded !text-base">mark_email_read</span>
+                CRM Şablonu Gönder
+              </button>
+              <button type="button" class="odv-btn-soft !min-h-8 !px-3 text-xs" (click)="goToChat(v.client.id)">
                 <span class="material-symbols-rounded !text-base">forum</span>Mesaj
               </button>
-              <button type="button" class="odv-btn-soft" (click)="qa.open('task', v.client.id)">
+              <button type="button" class="odv-btn-soft !min-h-8 !px-3 text-xs" (click)="qa.open('task', v.client.id)">
                 <span class="material-symbols-rounded !text-base">add_task</span>Görev ata
               </button>
               @if (access().status === 'active') {
-                <button type="button" class="odv-btn-ghost !min-h-9 text-rose-600" (click)="disablePortal()">
+                <button type="button" class="odv-btn-ghost !min-h-8 text-xs text-rose-600" (click)="disablePortal()">
                   Erişimi kapat
                 </button>
               } @else {
-                <button type="button" class="odv-btn-primary !min-h-9" (click)="invite()">
+                <button type="button" class="odv-btn-primary !min-h-8 text-xs" (click)="invite()">
                   <span class="material-symbols-rounded !text-base">mail</span>{{
                     access().status === 'none' ? 'Portala davet et' : 'Daveti yeniden gönder'
                   }}
@@ -251,13 +263,72 @@ import { Notify } from '../../core/notify/notify';
               }
             </div>
           </div>
+
+          @if (qrCardOpen()) {
+            <div class="mt-4 flex flex-col items-center gap-4 rounded-2xl border border-violet-200 bg-violet-50/40 p-4 sm:flex-row dark:border-violet-900/50 dark:bg-violet-950/20">
+              <div class="shrink-0 rounded-xl border-2 border-slate-900 bg-white p-2.5">
+                <svg
+                  viewBox="0 0 21 21"
+                  class="size-24"
+                  shape-rendering="crispEdges"
+                  role="img"
+                  [attr.aria-label]="v.fullName + ' mobil QR kodu'"
+                >
+                  @for (row of clientQrMatrix(); track $index; let r = $index) {
+                    @for (cell of row; track $index; let col = $index) {
+                      @if (cell) {
+                        <rect [attr.x]="col" [attr.y]="r" width="1" height="1" fill="#0f172a" />
+                      }
+                    }
+                  }
+                </svg>
+              </div>
+              <div class="min-w-0 flex-1 space-y-1.5 text-xs">
+                <strong class="block text-sm font-extrabold text-slate-900 dark:text-white">
+                  {{ v.fullName }} · Mobil Portal Giriş & QR İndirme Bilgileri
+                </strong>
+                <p class="text-slate-600 dark:text-slate-300">
+                  Kullanıcı Adı: <b>{{ v.client.email }}</b> · Giriş Parolası:
+                  <b class="font-mono text-violet-700 dark:text-violet-300">{{ access().portalPassword }}</b>
+                </p>
+                <code class="block truncate rounded bg-white px-2 py-1 text-[11px] text-slate-600 dark:bg-slate-900 dark:text-slate-300">
+                  {{ clientPortalUrl() }}
+                </code>
+                <div class="flex flex-wrap gap-2 pt-1">
+                  <button
+                    type="button"
+                    class="odv-btn-primary !min-h-7 !px-2.5 text-[11px]"
+                    (click)="copyPortalCredentials()"
+                  >
+                    <span class="material-symbols-rounded !text-sm">content_copy</span>
+                    Kullanıcı Adı, Parola & QR Linkini Kopyala
+                  </button>
+                  <button
+                    type="button"
+                    class="odv-btn-soft !min-h-7 !px-2.5 text-[11px]"
+                    (click)="regeneratePassword()"
+                  >
+                    <span class="material-symbols-rounded !text-sm">autorenew</span>
+                    Yeni Parola Üret
+                  </button>
+                </div>
+              </div>
+            </div>
+          }
         </section>
 
         <section class="odv-card p-5" aria-label="Danışan ödeme geçmişi ve online ödeme linki">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
-              <span class="odv-eyebrow">Klinik Tahsilat & Finans</span>
-              <h4 class="odv-section-title text-sm">Ödeme Geçmişi & Online Ödeme Linki</h4>
+              <span class="odv-eyebrow">Klinik Paket, Tahsilat & Finans</span>
+              <h4 class="odv-section-title text-sm">
+                {{ v.client.packageTitle || programLabels[v.client.program] }}
+                @if (v.client.packagePriceTl) {
+                  <span class="tabular text-violet-600 dark:text-violet-300">
+                    ({{ v.client.packagePriceTl | number: '1.0-0' }} ₺ · {{ v.client.packageSessions ?? 4 }} Seans)
+                  </span>
+                }
+              </h4>
               <p class="mt-1 flex flex-wrap items-center gap-2 text-xs text-slate-500">
                 <span class="font-semibold text-emerald-600 dark:text-emerald-400">
                   Tahsil edilen: {{ clientFinance().paidTl | number: '1.0-0' }} ₺
@@ -275,7 +346,7 @@ import { Notify } from '../../core/notify/notify';
               <button
                 type="button"
                 class="odv-btn-primary !min-h-8 !px-3 text-xs"
-                (click)="quickPayLinkOpen.set(!quickPayLinkOpen())"
+                (click)="toggleQuickPayLink(v.client.packageTitle || programLabels[v.client.program], v.client.packagePriceTl ?? 3800)"
               >
                 <span class="material-symbols-rounded !text-base">add_link</span>
                 {{ quickPayLinkOpen() ? 'Vazgeç' : 'Ödeme Linki Hazırla' }}
@@ -525,6 +596,7 @@ import { Notify } from '../../core/notify/notify';
 export class ClientDetail {
   readonly qa = inject(QuickActions);
   private readonly subs = inject(SubscriptionStore);
+  private readonly crm = inject(CrmStore);
   private readonly store = inject(DietStore);
   private readonly portal = inject(PortalStore);
   private readonly finance = inject(FinanceStore);
@@ -540,6 +612,7 @@ export class ClientDetail {
   readonly channelIcons = CHANNEL_ICONS;
   readonly open = computed(() => this.qa.state()?.kind === 'client-detail');
   readonly sessionModeOpen = signal(false);
+  readonly qrCardOpen = signal(false);
   readonly sessionWeightKg = signal(70);
   readonly sessionWaistCm = signal<number | null>(null);
   readonly sessionAdherence = signal(5);
@@ -585,6 +658,13 @@ export class ClientDetail {
   });
 
   readonly access = computed(() => this.portal.accessFor(this.view()?.client.id ?? ''));
+  readonly clientPortalUrl = computed(() => {
+    const v = this.view();
+    const acc = this.access();
+    if (!v) return 'https://diet.odivon.com/portal/login';
+    return `${this.portal.portalLoginUrlFor(v.client.email, acc.portalPassword)}&app=mobile-qr`;
+  });
+  readonly clientQrMatrix = computed(() => buildQrMatrix(this.clientPortalUrl()));
   readonly accessTone = computed(() => {
     const status = this.access().status;
     return toneClass(status === 'active' ? 'positive' : status === 'invited' ? 'info' : 'neutral');
@@ -604,9 +684,40 @@ export class ClientDetail {
     void this.router.navigate(['/messages'], { queryParams: { client: clientId } });
   }
 
+  goToCrm(clientId: string): void {
+    this.qa.close();
+    void this.router.navigate(['/crm'], { queryParams: { client: clientId } });
+  }
+
+  regeneratePassword(): void {
+    const v = this.view();
+    if (!v) return;
+    const newPass = this.portal.regeneratePortalPassword(v.client.id);
+    this.notify.success('Yeni portal parolası üretildi', `${v.fullName} yeni parolası: ${newPass}`);
+  }
+
+  async copyPortalCredentials(): Promise<void> {
+    const v = this.view();
+    if (!v) return;
+    const acc = this.access();
+    const text = `Kullanıcı Adı: ${v.client.email}\nParola: ${acc.portalPassword}\nMobil Uygulama & QR Giriş Linki: ${this.clientPortalUrl()}`;
+    try {
+      await navigator.clipboard?.writeText(text);
+    } catch {}
+    this.notify.success('Giriş bilgileri ve QR linki kopyalandı', text);
+  }
+
   goToFinance(clientId: string): void {
     this.qa.close();
     void this.router.navigate(['/finance'], { queryParams: { client: clientId } });
+  }
+
+  toggleQuickPayLink(defaultTitle: string, defaultAmountTl: number): void {
+    if (!this.quickPayLinkOpen()) {
+      this.quickPayTitle.set(defaultTitle);
+      this.quickPayAmountTl.set(defaultAmountTl);
+    }
+    this.quickPayLinkOpen.update((open) => !open);
   }
 
   createQuickPaymentLink(clientId: string): void {

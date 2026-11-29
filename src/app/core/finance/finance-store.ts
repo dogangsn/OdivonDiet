@@ -89,6 +89,7 @@ export interface ServicePackagePreset {
   readonly title: string;
   readonly amountTl: number;
   readonly sessions: number;
+  readonly durationWeeks?: number;
   readonly defaultInstallments: 1 | 3 | 6;
   readonly description: string;
 }
@@ -99,6 +100,7 @@ export const SERVICE_PACKAGE_PRESETS: readonly ServicePackagePreset[] = [
     title: '4 Haftalık Online Diyet & InBody Takip Paketi',
     amountTl: 3800,
     sessions: 4,
+    durationWeeks: 4,
     defaultInstallments: 1,
     description: '4 haftalık kişiye özel beslenme planı, haftalık tartı analizi ve 7/24 portal mesajlaşma.',
   },
@@ -107,6 +109,7 @@ export const SERVICE_PACKAGE_PRESETS: readonly ServicePackagePreset[] = [
     title: '12 Haftalık Metabolik Dönüşüm & İnsülin Direnci Paketi',
     amountTl: 9600,
     sessions: 12,
+    durationWeeks: 12,
     defaultInstallments: 3,
     description: '12 seans kapsamlı klinik takip, biyokimya/tahlil analizi ve fonksiyonel beslenme protokolü.',
   },
@@ -115,6 +118,7 @@ export const SERVICE_PACKAGE_PRESETS: readonly ServicePackagePreset[] = [
     title: '8 Haftalık GLP-1 / Bariatrik Kas Koruma Protokolü',
     amountTl: 7200,
     sessions: 8,
+    durationWeeks: 8,
     defaultInstallments: 3,
     description: 'Semaglutid/Tirzepatid veya bariatrik cerrahi sürecinde yağsız kas kütlesi koruma programı.',
   },
@@ -123,6 +127,7 @@ export const SERVICE_PACKAGE_PRESETS: readonly ServicePackagePreset[] = [
     title: '6 Haftalık Sporcu Beslenmesi & Performans Paketi',
     amountTl: 5400,
     sessions: 6,
+    durationWeeks: 6,
     defaultInstallments: 1,
     description: 'Antrenman/dinlenme günü makro periyodizasyonu ve ergojenik supplement protokolü.',
   },
@@ -131,6 +136,7 @@ export const SERVICE_PACKAGE_PRESETS: readonly ServicePackagePreset[] = [
     title: 'Tekil Klinik Görüşme & Segmental BIA Ölçümü',
     amountTl: 1450,
     sessions: 1,
+    durationWeeks: 1,
     defaultInstallments: 1,
     description: 'Klinik muayene, InBody segmental vücut analizi ve ilk beslenme yol haritası.',
   },
@@ -186,6 +192,7 @@ export interface ClientCariSummary {
 interface FinancePersistedState {
   readonly payments: ClientPaymentRecord[];
   readonly expenses: ClinicExpenseRecord[];
+  readonly packages?: ServicePackagePreset[];
 }
 
 export const FINANCE_STORAGE_KEY = 'odivon:finance';
@@ -200,6 +207,7 @@ export function emptyFinanceData(): FinancePersistedState {
   return {
     payments: [],
     expenses: [],
+    packages: [...SERVICE_PACKAGE_PRESETS],
   };
 }
 
@@ -378,7 +386,14 @@ export class FinanceStore {
 
   private readonly state = signal<FinancePersistedState>(emptyFinanceData());
 
-  readonly presets = SERVICE_PACKAGE_PRESETS;
+  /** Clinic-defined service packages (editable per dietitian / clinic workspace). */
+  readonly packages = computed<readonly ServicePackagePreset[]>(() => {
+    const custom = this.state().packages;
+    return custom && custom.length > 0 ? custom : SERVICE_PACKAGE_PRESETS;
+  });
+
+  /** Alias for template compatibility. */
+  readonly presets = this.packages;
 
   /**
    * All payment records that belong to real clients currently present in `DietStore`,
@@ -438,8 +453,68 @@ export class FinanceStore {
     this.state.set({
       payments: Array.isArray(saved.payments) ? saved.payments : [],
       expenses: Array.isArray(saved.expenses) ? saved.expenses : [],
+      packages:
+        Array.isArray(saved.packages) && saved.packages.length > 0
+          ? saved.packages
+          : [...SERVICE_PACKAGE_PRESETS],
     });
     this.pullRemoteFinance(key);
+  }
+
+  packageById(id: string | undefined): ServicePackagePreset | undefined {
+    if (!id) return undefined;
+    return this.packages().find((p) => p.id === id);
+  }
+
+  savePackage(input: {
+    readonly id?: string;
+    readonly title: string;
+    readonly amountTl: number;
+    readonly sessions: number;
+    readonly durationWeeks?: number;
+    readonly defaultInstallments?: 1 | 3 | 6;
+    readonly description?: string;
+  }): ServicePackagePreset {
+    const cleanTitle = input.title.trim() || 'Özel Beslenme Paketi';
+    const record: ServicePackagePreset = {
+      id: input.id?.trim() || `pkg-${Date.now()}`,
+      title: cleanTitle,
+      amountTl: Math.max(50, Math.round(input.amountTl)),
+      sessions: Math.max(1, Math.round(input.sessions || 4)),
+      durationWeeks: Math.max(1, Math.round(input.durationWeeks ?? input.sessions ?? 4)),
+      defaultInstallments: input.defaultInstallments ?? 1,
+      description:
+        input.description?.trim() ||
+        `${Math.max(1, Math.round(input.sessions || 4))} seans klinik beslenme ve diyet takip programı.`,
+    };
+
+    this.state.update((s) => {
+      const current = s.packages && s.packages.length > 0 ? [...s.packages] : [...SERVICE_PACKAGE_PRESETS];
+      const idx = current.findIndex((p) => p.id === record.id);
+      if (idx >= 0) {
+        current[idx] = record;
+      } else {
+        current.unshift(record);
+      }
+      return {
+        ...s,
+        packages: current,
+      };
+    });
+
+    this.syncToMainApi('packages', record);
+    return record;
+  }
+
+  deletePackage(id: string): void {
+    this.state.update((s) => {
+      const current = s.packages && s.packages.length > 0 ? s.packages : [...SERVICE_PACKAGE_PRESETS];
+      const filtered = current.filter((p) => p.id !== id);
+      return {
+        ...s,
+        packages: filtered,
+      };
+    });
   }
 
   readonly totalCollectedTl = computed(() =>

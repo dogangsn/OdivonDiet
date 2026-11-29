@@ -197,7 +197,15 @@ export class AuthStore {
     let name = '';
     let demo = true;
     let workspace: string = SAMPLE_WORKSPACE;
-    if (this.identity.configured) {
+    const localMatch = findLocalMember(email, password);
+    if (localMatch?.passwordInvalid) {
+      throw new PortalAccessError(
+        'Danışan portalı parolası hatalı. Diyetisyeninizin ilettiği giriş kodunu (Örn. ODV-XXXX) kontrol edin.',
+      );
+    }
+    if (localMatch && (!this.identity.configured || localMatch.workspace !== SAMPLE_WORKSPACE)) {
+      ({ clientId, workspace } = localMatch);
+    } else if (this.identity.configured) {
       const user = await this.identity.signIn(email, password);
       const claims = await this.identity.claims();
       if (claims.role !== 'member' || !claims.clientId) {
@@ -208,13 +216,12 @@ export class AuthStore {
       name = user.displayName ?? '';
       demo = false;
     } else {
-      const found = findLocalMember(email);
-      if (!found) {
+      if (!localMatch) {
         throw new PortalAccessError(
           'Bu e-posta için portal erişimi bulunamadı. Diyetisyeninizden davet isteyin.',
         );
       }
-      ({ clientId, workspace } = found);
+      ({ clientId, workspace } = localMatch);
     }
     if (!demo) {
       // Real client account: the records come from MainAPI, scoped to the token's client.

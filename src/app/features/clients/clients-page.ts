@@ -108,9 +108,12 @@ export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
                     <app-avatar [name]="v.fullName" />
                     <div class="min-w-0 flex-1">
                       <strong class="block truncate text-[15px]">{{ v.fullName }}</strong>
-                      <span class="block truncate text-xs text-slate-500"
-                        >{{ v.age }} yaş · {{ programLabels[v.client.program] }}</span
-                      >
+                      <span class="block truncate text-xs text-slate-500">
+                        {{ v.age }} yaş · {{ v.client.packageTitle || programLabels[v.client.program] }}
+                        @if (v.client.packagePriceTl) {
+                          · <strong class="tabular text-violet-600 dark:text-violet-300">{{ v.client.packagePriceTl | number: '1.0-0' }} ₺</strong>
+                        }
+                      </span>
                     </div>
                     <span class="odv-badge" [class]="bmiTone(v.bmiBand.tone)"
                       >BKİ {{ v.bmi | number: '1.1-1' }}</span
@@ -191,11 +194,11 @@ export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
                       }
                       <span
                         class="ms-auto inline-flex items-center gap-1 font-semibold"
-                        [class.text-amber-600]="completedSessionCount(v.client.id) >= 3"
-                        [class.text-violet-600]="completedSessionCount(v.client.id) < 3"
+                        [class.text-amber-600]="completedSessionCount(v.client.id, v.client.packageSessions ?? 4) >= (v.client.packageSessions ?? 4) - 1"
+                        [class.text-violet-600]="completedSessionCount(v.client.id, v.client.packageSessions ?? 4) < (v.client.packageSessions ?? 4) - 1"
                       >
                         <span class="material-symbols-rounded !text-base">redeem</span>
-                        {{ completedSessionCount(v.client.id) }}/4 Seans
+                        {{ completedSessionCount(v.client.id, v.client.packageSessions ?? 4) }}/{{ v.client.packageSessions ?? 4 }} Seans
                       </span>
                     </div>
                   </div>
@@ -244,7 +247,10 @@ export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
                           }
                         </div>
                         <span class="block truncate text-xs text-slate-500">
-                          {{ v.age }} yaş · {{ programLabels[v.client.program] }}
+                          {{ v.age }} yaş · {{ v.client.packageTitle || programLabels[v.client.program] }}
+                          @if (v.client.packagePriceTl) {
+                            · <strong class="tabular text-violet-600 dark:text-violet-300">{{ v.client.packagePriceTl | number: '1.0-0' }} ₺</strong>
+                          }
                         </span>
                       </div>
                     </div>
@@ -330,11 +336,11 @@ export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
                       </span>
                       <span
                         class="inline-flex items-center gap-1 rounded-lg bg-slate-100 px-2 py-1 text-xs font-semibold dark:bg-slate-800"
-                        [class.text-amber-600]="completedSessionCount(v.client.id) >= 3"
-                        [class.text-violet-600]="completedSessionCount(v.client.id) < 3"
+                        [class.text-amber-600]="completedSessionCount(v.client.id, v.client.packageSessions ?? 4) >= (v.client.packageSessions ?? 4) - 1"
+                        [class.text-violet-600]="completedSessionCount(v.client.id, v.client.packageSessions ?? 4) < (v.client.packageSessions ?? 4) - 1"
                       >
                         <span class="material-symbols-rounded !text-sm">redeem</span>
-                        {{ completedSessionCount(v.client.id) }}/4 Seans
+                        {{ completedSessionCount(v.client.id, v.client.packageSessions ?? 4) }}/{{ v.client.packageSessions ?? 4 }} Seans
                       </span>
                       <span
                         class="material-symbols-rounded hidden !text-lg text-slate-300 transition group-hover:translate-x-0.5 group-hover:text-violet-500 lg:inline-block"
@@ -418,11 +424,12 @@ export class ClientsPage {
     return this.store.clients().filter((c) => c.status === status).length;
   }
 
-  completedSessionCount(clientId: string): number {
+  completedSessionCount(clientId: string, totalSessions = 4): number {
+    const quota = Math.max(1, totalSessions || 4);
     const done = this.store
       .consultations()
       .filter((c) => c.clientId === clientId && c.status === 'done').length;
-    return (done % 4) + 1;
+    return (done % quota) + 1;
   }
 
   bmiTone = toneClass;
