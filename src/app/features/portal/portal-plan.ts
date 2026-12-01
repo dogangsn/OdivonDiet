@@ -1,15 +1,23 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DietStore } from '../../core/data/diet-store';
 import { MemberPortal } from '../../core/data/member-portal';
 import { Notify } from '../../core/notify/notify';
 import { AiNutripilotService } from '../../core/services/ai-nutripilot.service';
-import { buildGroceryList, daysBetween } from '../../domain/diet-calc';
+import {
+  EquivalentFood,
+  buildGroceryList,
+  daysBetween,
+  equivalentFoods,
+  swapMealItem,
+} from '../../domain/diet-calc';
 import {
   EXCHANGE_GROUP_LABELS,
   FoodItem,
   GI_LABELS,
+  Meal,
+  MealFoodItem,
   PLAN_STATUS_LABELS,
 } from '../../domain/diet.models';
 import { EmptyState } from '../../shared/ui/empty-state';
@@ -67,7 +75,7 @@ import { ProgressBar } from '../../shared/ui/progress-bar';
           />
           <h3 class="odv-section-title mt-6 text-sm">Günlük öğün programı ve porsiyonlar</h3>
           <ol class="mt-3 grid gap-3 sm:grid-cols-2">
-            @for (meal of plan.meals; track $index) {
+            @for (meal of displayMeals(); track mi; let mi = $index) {
               <li class="rounded-xl bg-slate-50 p-4 dark:bg-slate-800/60">
                 <div class="flex items-center gap-3">
                   <span
@@ -83,20 +91,68 @@ import { ProgressBar } from '../../shared/ui/progress-bar';
                   <ul
                     class="mt-2.5 space-y-1 border-t border-slate-200/70 pt-2 text-xs dark:border-slate-700/70"
                   >
-                    @for (item of meal.items; track $index) {
-                      <li class="flex items-start justify-between gap-2">
-                        <span>
-                          <strong class="font-medium">{{ item.name }}</strong>
-                          <span class="text-slate-500">
-                            · {{ item.portions }} × {{ item.unit }} ({{ item.grams }}g)</span
-                          >
-                          @if (item.alternative) {
-                            <em class="block text-[11px] text-violet-600 dark:text-violet-300"
-                              >Alternatif: {{ item.alternative }}</em
+                    @for (item of meal.items; track ii; let ii = $index) {
+                      <li>
+                        <div class="flex items-start justify-between gap-2">
+                          <span>
+                            <strong class="font-medium">{{ item.name }}</strong>
+                            <span class="text-slate-500">
+                              · {{ item.portions }} × {{ item.unit }} ({{ item.grams }}g)</span
                             >
-                          }
-                        </span>
-                        <span class="tabular text-slate-500">{{ item.kcal }} kcal</span>
+                            @if (isSwapped(mi, ii)) {
+                              <em class="block text-[11px] text-emerald-700 dark:text-emerald-300"
+                                >Değiştirildi: {{ item.alternative }}</em
+                              >
+                            } @else if (item.alternative) {
+                              <em class="block text-[11px] text-violet-600 dark:text-violet-300"
+                                >Alternatif: {{ item.alternative }}</em
+                              >
+                            }
+                          </span>
+                          <span class="flex shrink-0 flex-col items-end gap-1">
+                            <span class="tabular text-slate-500">{{ item.kcal }} kcal</span>
+                            @if (isSwapped(mi, ii)) {
+                              <button type="button" class="no-print text-[11px] font-bold text-slate-500 underline" (click)="undoSwap(mi, ii)">
+                                Geri al
+                              </button>
+                            } @else if (item.exchange !== 'serbest') {
+                              <button
+                                type="button"
+                                class="no-print text-[11px] font-bold text-violet-700 underline dark:text-violet-300"
+                                [attr.aria-expanded]="openSwap() === mi + '-' + ii"
+                                (click)="toggleSwap(mi, ii)"
+                              >
+                                Bunu yiyemiyorum
+                              </button>
+                            }
+                          </span>
+                        </div>
+                        @if (openSwap() === mi + '-' + ii) {
+                          <div class="no-print mt-2 rounded-lg border border-emerald-200 bg-emerald-50/70 p-2.5 dark:border-emerald-900/60 dark:bg-emerald-950/30">
+                            <p class="text-[11px] text-slate-600 dark:text-slate-300">
+                              Aynı değişim grubundan eşdeğerler ({{ exchangeLabels[item.exchange] }} · {{ item.portions }} değişim korunur):
+                            </p>
+                            <ul class="mt-1.5 space-y-1">
+                              @for (eq of equivalentsFor(item); track eq.food.id) {
+                                <li>
+                                  <button
+                                    type="button"
+                                    class="flex w-full items-center justify-between gap-2 rounded-md bg-white px-2.5 py-1.5 text-start hover:bg-emerald-100 dark:bg-slate-900 dark:hover:bg-emerald-950"
+                                    (click)="applySwap(mi, ii, item, eq)"
+                                  >
+                                    <span>
+                                      <strong>{{ eq.food.name }}</strong>
+                                      <span class="text-slate-500"> · {{ eq.portions }} × {{ eq.food.unit }} ({{ eq.grams }}g)</span>
+                                    </span>
+                                    <span class="odv-badge odv-tone-positive">Eşdeğer · {{ eq.kcal }} kcal</span>
+                                  </button>
+                                </li>
+                              } @empty {
+                                <li class="text-[11px] text-slate-500">Bu grupta uygun eşdeğer bulunamadı; diyetisyeninize mesaj atabilirsiniz.</li>
+                              }
+                            </ul>
+                          </div>
+                        }
                       </li>
                     }
                   </ul>
@@ -529,7 +585,7 @@ export class PortalPlan {
 
   readonly groceryList = computed(() => {
     const plan = this.active();
-    return plan ? buildGroceryList(plan.meals, 7) : [];
+    return plan ? buildGroceryList(this.displayMeals(), 7) : [];
   });
 
   readonly timeline = computed(() => {
@@ -543,6 +599,89 @@ export class PortalPlan {
       label: left === 0 ? 'Son gün' : `${left} gün kaldı`,
     };
   });
+
+  /** Member's own replacements: "mealIndex-itemIndex" → food id, kept per plan on this device. */
+  readonly swaps = signal<Record<string, string>>({});
+  readonly openSwap = signal<string | null>(null);
+  private readonly swapLoader = effect(() => {
+    const plan = this.active();
+    if (plan) untracked(() => this.loadSwaps(plan.id));
+  });
+
+  readonly displayMeals = computed<readonly Meal[]>(() => {
+    const plan = this.active();
+    if (!plan) return [];
+    const swaps = this.swaps();
+    const foods = this.diet.foods();
+    return plan.meals.map((meal, mi) => {
+      if (!meal.items?.length) return meal;
+      const items = meal.items.map((item, ii) => {
+        const foodId = swaps[`${mi}-${ii}`];
+        const eq = foodId ? equivalentFoods(item, foods, this.allergies(), 50).find((e) => e.food.id === foodId) : null;
+        return eq ? swapMealItem(item, eq) : item;
+      });
+      return { ...meal, items, kcal: Math.round(items.reduce((sum, i) => sum + i.kcal, 0)) || meal.kcal };
+    });
+  });
+
+  equivalentsFor(item: MealFoodItem): EquivalentFood[] {
+    return equivalentFoods(item, this.diet.foods(), this.allergies());
+  }
+
+  isSwapped(mi: number, ii: number): boolean {
+    return !!this.swaps()[`${mi}-${ii}`];
+  }
+
+  toggleSwap(mi: number, ii: number): void {
+    const key = `${mi}-${ii}`;
+    this.openSwap.update((open) => (open === key ? null : key));
+  }
+
+  applySwap(mi: number, ii: number, item: MealFoodItem, eq: EquivalentFood): void {
+    const plan = this.active();
+    if (!plan) return;
+    this.swaps.update((s) => ({ ...s, [`${mi}-${ii}`]: eq.food.id }));
+    this.saveSwaps(plan.id);
+    this.openSwap.set(null);
+    const meal = plan.meals[mi]?.name ?? 'Öğün';
+    this.member.send(
+      `🔄 Eşdeğer değişim: ${meal} öğününde "${item.name}" (${item.portions} × ${item.unit}) yerine ` +
+        `"${eq.food.name}" (${eq.portions} × ${eq.food.unit}, ${eq.grams}g) seçtim. Değişim sayısı korundu.`,
+    );
+    this.notify.success('Eşdeğer seçildi', 'Planınız güncellendi, diyetisyeninize bilgi verildi.');
+  }
+
+  undoSwap(mi: number, ii: number): void {
+    const plan = this.active();
+    if (!plan) return;
+    this.swaps.update((s) => {
+      const { [`${mi}-${ii}`]: _removed, ...rest } = s;
+      return rest;
+    });
+    this.saveSwaps(plan.id);
+  }
+
+  private swapKey(planId: string): string {
+    return `odivon:swaps:${this.member.clientId() ?? 'anon'}:${planId}`;
+  }
+
+  private loadSwaps(planId: string): void {
+    let saved: Record<string, string> = {};
+    try {
+      saved = JSON.parse(localStorage.getItem(this.swapKey(planId)) ?? '{}') as Record<string, string>;
+    } catch {
+      saved = {};
+    }
+    this.swaps.set(saved);
+  }
+
+  private saveSwaps(planId: string): void {
+    try {
+      localStorage.setItem(this.swapKey(planId), JSON.stringify(this.swaps()));
+    } catch {
+      // Storage blocked: the swap stays for this visit.
+    }
+  }
 
   hasClientAllergen(food: FoodItem): boolean {
     const clientAllergies = this.allergies().map((a) => a.toLocaleLowerCase('tr'));

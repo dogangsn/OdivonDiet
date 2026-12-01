@@ -731,3 +731,55 @@ export function initials(name: string): string {
       .join('') || '?'
   );
 }
+
+/** A same-group replacement for a plan item ("Bunu yiyemiyorum"). */
+export interface EquivalentFood {
+  readonly food: FoodItem;
+  readonly portions: number;
+  readonly grams: number;
+  readonly kcal: number;
+}
+
+/**
+ * Same exchange group alternatives for a plan item, scaled so the exchange count stays the
+ * same (one food unit = one exchange). Foods with one of the client's allergens, the item
+ * itself and the free group are left out; the closest calorie match comes first.
+ */
+export function equivalentFoods(
+  item: MealFoodItem,
+  foods: readonly FoodItem[],
+  allergies: readonly string[] = [],
+  limit = 4,
+): EquivalentFood[] {
+  if (item.exchange === 'serbest') return [];
+  const blocked = allergies.map((a) => a.toLocaleLowerCase('tr'));
+  return foods
+    .filter((f) => f.exchange === item.exchange && f.id !== item.foodId && f.name !== item.name)
+    .filter((f) => !f.allergens.some((a) => blocked.includes(a.toLocaleLowerCase('tr'))))
+    .map((food) => ({
+      food,
+      portions: item.portions,
+      grams: Math.round(food.grams * item.portions),
+      kcal: Math.round(food.kcal * item.portions),
+    }))
+    .sort((a, b) => Math.abs(a.kcal - item.kcal) - Math.abs(b.kcal - item.kcal))
+    .slice(0, limit);
+}
+
+/** Applies a member's chosen replacement to a plan item. */
+export function swapMealItem(item: MealFoodItem, eq: EquivalentFood): MealFoodItem {
+  const p = eq.portions;
+  return {
+    ...item,
+    foodId: eq.food.id,
+    name: eq.food.name,
+    unit: eq.food.unit,
+    grams: eq.grams,
+    kcal: eq.kcal,
+    proteinG: round1(eq.food.proteinG * p),
+    carbG: round1(eq.food.carbG * p),
+    fatG: round1(eq.food.fatG * p),
+    fiberG: round1(eq.food.fiberG * p),
+    alternative: `${item.name} yerine`,
+  };
+}

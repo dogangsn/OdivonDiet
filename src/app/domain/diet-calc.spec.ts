@@ -26,7 +26,10 @@ import {
   usNavyBodyFatPct,
   waistHipRisk,
   waterNeedLiters,
+  equivalentFoods,
+  swapMealItem,
 } from './diet-calc';
+import type { FoodItem, MealFoodItem } from './diet.models';
 
 describe('diet calculations', () => {
   it('computes age around the birthday', () => {
@@ -203,5 +206,30 @@ describe('diet calculations', () => {
     );
     expect(grocery[0].totalPortions).toBe(14);
     expect(grocery[0].totalGrams).toBe(700);
+  });
+});
+
+describe('equivalentFoods', () => {
+  const food = (id: string, exchange: FoodItem['exchange'], kcal: number, allergens: string[] = []): FoodItem => ({
+    id, name: id, category: 'tahil_ekmek', exchange, unit: 'dilim', grams: 25, kcal,
+    proteinG: 2, carbG: 15, fatG: 1, fiberG: 1, gi: 'low', allergens,
+  });
+  const item: MealFoodItem = {
+    foodId: 'ekmek', name: 'ekmek', unit: 'dilim', portions: 2, grams: 50, kcal: 140,
+    proteinG: 4, carbG: 30, fatG: 2, fiberG: 2, exchange: 'ekmek',
+  };
+  const foods = [food('ekmek', 'ekmek', 70), food('yulaf', 'ekmek', 75), food('bulgur', 'ekmek', 68, ['gluten']), food('peynir', 'et', 70)];
+
+  it('keeps the exchange count, stays in the group and skips allergens', () => {
+    const list = equivalentFoods(item, foods, ['Gluten']);
+    expect(list.map((e) => e.food.id)).toEqual(['yulaf']);
+    expect(list[0]).toMatchObject({ portions: 2, grams: 50, kcal: 150 });
+  });
+
+  it('swaps an item and notes the original', () => {
+    const [eq] = equivalentFoods(item, foods);
+    const swapped = swapMealItem(item, eq);
+    expect(swapped.foodId).toBe(eq.food.id);
+    expect(swapped.alternative).toBe('ekmek yerine');
   });
 });
