@@ -34,6 +34,8 @@ export const PRODUCT_NAVIGATION: readonly NavigationGroup[] = [
     items: [
       { path: '/crm', icon: 'qr_code_2', label: 'CRM & Şablonlar' },
       { path: '/messages', icon: 'forum', label: 'Mesajlar' },
+      { path: '/engage', icon: 'favorite', label: 'Danışan etkileşimi' },
+      { path: '/site', icon: 'language', label: 'Klinik web sitesi' },
       { path: '/requests', icon: 'inbox', label: 'Talepler' },
       { path: '/tasks', icon: 'task_alt', label: 'Görevler' },
     ],

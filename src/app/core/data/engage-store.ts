@@ -67,7 +67,10 @@ interface Envelope<T> {
 }
 
 function unwrap<T>(value: T | Envelope<T>): T {
-  return value && typeof value === 'object' && 'data' in (value as object) && (value as Envelope<T>).data !== undefined
+  return value &&
+    typeof value === 'object' &&
+    'data' in (value as object) &&
+    (value as Envelope<T>).data !== undefined
     ? ((value as Envelope<T>).data as T)
     : (value as T);
 }
@@ -112,7 +115,9 @@ export class EngageStore {
     return !!s && !s.demo && !!this.http;
   });
   readonly isMember = computed(() => this.auth.session()?.role === 'member');
-  readonly memberClientId = computed(() => (this.isMember() ? (this.auth.session()?.clientId ?? null) : null));
+  readonly memberClientId = computed(() =>
+    this.isMember() ? (this.auth.session()?.clientId ?? null) : null,
+  );
 
   readonly mealLogs = computed(() => this.data().mealLogs);
   readonly surveys = computed(() => this.data().surveys);
@@ -129,7 +134,9 @@ export class EngageStore {
 
   readonly pendingMealLogs = computed(() => this.mealLogs().filter((l) => !l.rating));
   readonly pendingBookings = computed(() => this.bookings().filter((b) => b.status === 'pending'));
-  readonly openOrders = computed(() => this.orders().filter((o) => o.status === 'awaiting_payment'));
+  readonly openOrders = computed(() =>
+    this.orders().filter((o) => o.status === 'awaiting_payment'),
+  );
 
   readonly surveySummary = computed<SurveySummary>(() => {
     const remote = this.surveySummaryRemote();
@@ -159,7 +166,8 @@ export class EngageStore {
     const saved = loadWorkspacePart<Partial<EngageData>>(key, 'engage');
     const base = emptyData();
     const data = { ...base, ...(saved ?? {}), site: { ...base.site, ...(saved?.site ?? {}) } };
-    if (key === SAMPLE_WORKSPACE) Object.assign(data, sampleData(this.diet.clients().map((c) => c.id)));
+    if (key === SAMPLE_WORKSPACE)
+      Object.assign(data, sampleData(this.diet.clients().map((c) => c.id)));
     this.data.set(data);
     if (this.remote()) void this.reload();
   }
@@ -173,10 +181,16 @@ export class EngageStore {
     return firstValueFrom(this.http!.get<T | Envelope<T>>(`${this.base}${path}`)).then(unwrap);
   }
 
-  private send<T>(method: 'post' | 'put' | 'patch' | 'delete', path: string, body?: unknown): Promise<T> {
+  private send<T>(
+    method: 'post' | 'put' | 'patch' | 'delete',
+    path: string,
+    body?: unknown,
+  ): Promise<T> {
     const url = `${this.base}${path}`;
     const req =
-      method === 'delete' ? this.http!.delete<T | Envelope<T>>(url) : this.http![method]<T | Envelope<T>>(url, body ?? {});
+      method === 'delete'
+        ? this.http!.delete<T | Envelope<T>>(url)
+        : this.http![method]<T | Envelope<T>>(url, body ?? {});
     return firstValueFrom(req).then(unwrap);
   }
 
@@ -189,7 +203,9 @@ export class EngageStore {
       if (this.isMember()) {
         const [mealLogs, loyalty] = await Promise.all([
           this.get<MealLog[]>('/diet/portal/meal-logs'),
-          this.get<{ rules: LoyaltyRules; card: LoyaltyCard }>('/diet/portal/loyalty').catch(() => null),
+          this.get<{ rules: LoyaltyRules; card: LoyaltyCard }>('/diet/portal/loyalty').catch(
+            () => null,
+          ),
         ]);
         this.data.update((d) => ({
           ...d,
@@ -210,7 +226,9 @@ export class EngageStore {
           this.get<Voucher[]>('/diet/vouchers'),
         ]);
         const v = <T>(i: number): T | undefined =>
-          settled[i].status === 'fulfilled' ? (settled[i] as PromiseFulfilledResult<T>).value : undefined;
+          settled[i].status === 'fulfilled'
+            ? (settled[i] as PromiseFulfilledResult<T>).value
+            : undefined;
         const surveys = v<{ items: Survey[]; summary: SurveySummary }>(1);
         if (surveys) this.surveySummaryRemote.set(surveys.summary);
         this.data.update((d) => ({
@@ -236,7 +254,13 @@ export class EngageStore {
 
   // ---------- meal diary ----------
 
-  async addMealLog(input: { date: string; slot: MealSlot; time?: string; note?: string; photo?: string }): Promise<void> {
+  async addMealLog(input: {
+    date: string;
+    slot: MealSlot;
+    time?: string;
+    note?: string;
+    photo?: string;
+  }): Promise<void> {
     const clientId = this.memberClientId();
     if (!clientId) throw new Error('Yalnızca danışan hesabı öğün ekleyebilir.');
     if (this.remote()) {
@@ -258,7 +282,12 @@ export class EngageStore {
       createdAt: new Date().toISOString(),
     };
     this.update((d) => ({ ...d, mealLogs: [log, ...d.mealLogs] }));
-    this.portal.sendMessage(clientId, 'member', this.diet.clientName(clientId), `📸 Öğün günlüğü: ${log.note || 'yeni fotoğraf'}`);
+    this.portal.sendMessage(
+      clientId,
+      'member',
+      this.diet.clientName(clientId),
+      `📸 Öğün günlüğü: ${log.note || 'yeni fotoğraf'}`,
+    );
   }
 
   mealLogsFor(clientId: string): MealLog[] {
@@ -267,20 +296,33 @@ export class EngageStore {
 
   async reviewMealLog(logId: string, rating: MealRating, comment: string): Promise<void> {
     if (this.remote()) {
-      const saved = await this.send<MealLog>('patch', `/diet/meal-logs/${logId}/review`, { rating, comment });
-      this.data.update((d) => ({ ...d, mealLogs: d.mealLogs.map((l) => (l.id === logId ? saved : l)) }));
+      const saved = await this.send<MealLog>('patch', `/diet/meal-logs/${logId}/review`, {
+        rating,
+        comment,
+      });
+      this.data.update((d) => ({
+        ...d,
+        mealLogs: d.mealLogs.map((l) => (l.id === logId ? saved : l)),
+      }));
       return;
     }
     const log = this.mealLogs().find((l) => l.id === logId);
     this.update((d) => ({
       ...d,
       mealLogs: d.mealLogs.map((l) =>
-        l.id === logId ? { ...l, rating, comment: comment.trim(), reviewedAt: new Date().toISOString() } : l,
+        l.id === logId
+          ? { ...l, rating, comment: comment.trim(), reviewedAt: new Date().toISOString() }
+          : l,
       ),
     }));
     if (log) {
       const label = { great: 'Harika 👏', ok: 'İdare eder 👍', attention: 'Dikkat ⚠️' }[rating];
-      this.portal.sendMessage(log.clientId, 'dietitian', this.auth.session()?.name ?? 'Diyetisyen', `🍽️ Öğününüz: ${label}${comment ? ` · "${comment}"` : ''}`);
+      this.portal.sendMessage(
+        log.clientId,
+        'dietitian',
+        this.auth.session()?.name ?? 'Diyetisyen',
+        `🍽️ Öğününüz: ${label}${comment ? ` · "${comment}"` : ''}`,
+      );
     }
   }
 
@@ -289,8 +331,15 @@ export class EngageStore {
   async pendingSurvey(): Promise<{ consultationId: string; at: string } | null> {
     const clientId = this.memberClientId();
     if (!clientId) return null;
-    if (this.remote()) return this.get<{ consultationId: string; at: string } | null>('/diet/portal/survey').catch(() => null);
-    const answered = new Set(this.surveys().filter((s) => s.clientId === clientId).map((s) => s.consultationId));
+    if (this.remote())
+      return this.get<{ consultationId: string; at: string } | null>('/diet/portal/survey').catch(
+        () => null,
+      );
+    const answered = new Set(
+      this.surveys()
+        .filter((s) => s.clientId === clientId)
+        .map((s) => s.consultationId),
+    );
     const last = this.diet
       .consultations()
       .filter((c) => c.clientId === clientId && c.status === 'done' && !answered.has(c.id))
@@ -298,15 +347,23 @@ export class EngageStore {
     return last ? { consultationId: last.id, at: last.at } : null;
   }
 
-  async submitSurvey(score: number, comment: string, consultationId: string | null): Promise<string | null> {
+  async submitSurvey(
+    score: number,
+    comment: string,
+    consultationId: string | null,
+  ): Promise<string | null> {
     const clientId = this.memberClientId();
     if (!clientId) throw new Error('Yalnızca danışan hesabı değerlendirme yapabilir.');
     if (this.remote()) {
-      const res = await this.send<{ googleReviewUrl: string | null }>('post', '/diet/portal/survey', {
-        score,
-        comment,
-        consultationId: consultationId ?? undefined,
-      });
+      const res = await this.send<{ googleReviewUrl: string | null }>(
+        'post',
+        '/diet/portal/survey',
+        {
+          score,
+          comment,
+          consultationId: consultationId ?? undefined,
+        },
+      );
       void this.reload();
       return res.googleReviewUrl;
     }
@@ -323,7 +380,8 @@ export class EngageStore {
       createdAt: new Date().toISOString(),
     };
     this.update((d) => ({ ...d, surveys: [survey, ...d.surveys] }));
-    if (site.loyalty.enabled && site.loyalty.pointsPerSurvey) this.addLoyaltyLocal(clientId, site.loyalty.pointsPerSurvey, 0, 'Memnuniyet anketi');
+    if (site.loyalty.enabled && site.loyalty.pointsPerSurvey)
+      this.addLoyaltyLocal(clientId, site.loyalty.pointsPerSurvey, 0, 'Memnuniyet anketi');
     return reviewOffered ? site.googleReviewUrl : null;
   }
 
@@ -333,12 +391,21 @@ export class EngageStore {
     const clientId = this.memberClientId();
     if (this.remote() && clientId) return this.get<ConsentFormView>('/diet/portal/consent-form');
     const site = this.site();
-    const signed = this.consentForms().find((f) => f.clientId === clientId && f.formVersion === site.consentVersion);
+    const signed = this.consentForms().find(
+      (f) => f.clientId === clientId && f.formVersion === site.consentVersion,
+    );
     return {
       title: site.consentTitle,
       text: site.consentText,
       version: site.consentVersion,
-      signed: signed ? { id: signed.id, fullName: signed.fullName, signedAt: signed.signedAt, formVersion: signed.formVersion } : null,
+      signed: signed
+        ? {
+            id: signed.id,
+            fullName: signed.fullName,
+            signedAt: signed.signedAt,
+            formVersion: signed.formVersion,
+          }
+        : null,
     };
   }
 
@@ -346,7 +413,12 @@ export class EngageStore {
     const clientId = this.memberClientId();
     if (!clientId) throw new Error('Yalnızca danışan hesabı imzalayabilir.');
     if (this.remote()) {
-      await this.send('post', '/diet/portal/consent-form', { fullName, signature, formVersion, accepted: true });
+      await this.send('post', '/diet/portal/consent-form', {
+        fullName,
+        signature,
+        formVersion,
+        accepted: true,
+      });
       return;
     }
     const site = this.site();
@@ -371,13 +443,33 @@ export class EngageStore {
   // ---------- loyalty ----------
 
   loyaltyFor(clientId: string): LoyaltyCard {
-    return this.loyaltyCards().find((c) => c.clientId === clientId) ?? { clientId, points: 0, stamps: 0, rewardsEarned: 0, history: [] };
+    return (
+      this.loyaltyCards().find((c) => c.clientId === clientId) ?? {
+        clientId,
+        points: 0,
+        stamps: 0,
+        rewardsEarned: 0,
+        history: [],
+      }
+    );
   }
 
-  async adjustLoyalty(clientId: string, points: number, stamps: number, reason: string): Promise<void> {
+  async adjustLoyalty(
+    clientId: string,
+    points: number,
+    stamps: number,
+    reason: string,
+  ): Promise<void> {
     if (this.remote()) {
-      const card = await this.send<LoyaltyCard>('post', `/diet/loyalty/${clientId}`, { points, stamps, reason });
-      this.data.update((d) => ({ ...d, loyalty: [card, ...d.loyalty.filter((c) => c.clientId !== clientId)] }));
+      const card = await this.send<LoyaltyCard>('post', `/diet/loyalty/${clientId}`, {
+        points,
+        stamps,
+        reason,
+      });
+      this.data.update((d) => ({
+        ...d,
+        loyalty: [card, ...d.loyalty.filter((c) => c.clientId !== clientId)],
+      }));
       return;
     }
     this.addLoyaltyLocal(clientId, points, stamps, reason);
@@ -397,11 +489,22 @@ export class EngageStore {
       points: Math.max(0, card.points + points),
       stamps: total,
       rewardsEarned: rewards,
-      history: [{ at: new Date().toISOString(), points, stamps, reason }, ...card.history].slice(0, 100),
+      history: [{ at: new Date().toISOString(), points, stamps, reason }, ...card.history].slice(
+        0,
+        100,
+      ),
     };
-    this.update((d) => ({ ...d, loyalty: [next, ...d.loyalty.filter((c) => c.clientId !== clientId)] }));
+    this.update((d) => ({
+      ...d,
+      loyalty: [next, ...d.loyalty.filter((c) => c.clientId !== clientId)],
+    }));
     if (rewards > card.rewardsEarned) {
-      this.portal.sendMessage(clientId, 'dietitian', 'Odivon', `🎁 Tebrikler! Sadakat kartınız doldu: ${rules.rewardText}.`);
+      this.portal.sendMessage(
+        clientId,
+        'dietitian',
+        'Odivon',
+        `🎁 Tebrikler! Sadakat kartınız doldu: ${rules.rewardText}.`,
+      );
     }
   }
 
@@ -415,7 +518,10 @@ export class EngageStore {
     }
     this.update((d) => {
       const next = { ...d.site, ...patch };
-      if (patch.consentText !== undefined && patch.consentText.trim() !== d.site.consentText.trim()) {
+      if (
+        patch.consentText !== undefined &&
+        patch.consentText.trim() !== d.site.consentText.trim()
+      ) {
         next.consentVersion = String((Number(d.site.consentVersion) || 1) + 1);
       }
       return { ...d, site: next };
@@ -428,7 +534,10 @@ export class EngageStore {
       const saved = postId
         ? await this.send<SitePost>('patch', `/diet/posts/${postId}`, body)
         : await this.send<SitePost>('post', '/diet/posts', body);
-      this.data.update((d) => ({ ...d, posts: [saved, ...d.posts.filter((p) => p.id !== saved.id)] }));
+      this.data.update((d) => ({
+        ...d,
+        posts: [saved, ...d.posts.filter((p) => p.id !== saved.id)],
+      }));
       return;
     }
     const now = new Date().toISOString();
@@ -452,16 +561,26 @@ export class EngageStore {
     const booking = this.bookings().find((b) => b.id === bookingId);
     if (this.remote()) {
       const saved = await this.send<Booking>('patch', `/diet/bookings/${bookingId}`, { status });
-      this.data.update((d) => ({ ...d, bookings: d.bookings.map((b) => (b.id === bookingId ? saved : b)) }));
+      this.data.update((d) => ({
+        ...d,
+        bookings: d.bookings.map((b) => (b.id === bookingId ? saved : b)),
+      }));
     } else {
-      this.update((d) => ({ ...d, bookings: d.bookings.map((b) => (b.id === bookingId ? { ...b, status } : b)) }));
+      this.update((d) => ({
+        ...d,
+        bookings: d.bookings.map((b) => (b.id === bookingId ? { ...b, status } : b)),
+      }));
     }
     // A confirmed booking from a known client goes into the panel's calendar.
     if (status === 'confirmed' && booking) {
       const phone = booking.phone.replace(/\D/g, '').slice(-10);
       const client = this.diet
         .clients()
-        .find((c) => (phone && c.phone.replace(/\D/g, '').endsWith(phone)) || (booking.email && c.email.toLowerCase() === booking.email));
+        .find(
+          (c) =>
+            (phone && c.phone.replace(/\D/g, '').endsWith(phone)) ||
+            (booking.email && c.email.toLowerCase() === booking.email),
+        );
       if (client) {
         this.diet.addConsultation({
           clientId: client.id,
@@ -479,7 +598,13 @@ export class EngageStore {
 
   /** Demo only: a sample booking so the screen can be tried without the public site. */
   addLocalBooking(b: Omit<Booking, 'id' | 'status' | 'createdAt'>): void {
-    this.update((d) => ({ ...d, bookings: [{ ...b, id: id('bk'), status: 'pending', createdAt: new Date().toISOString() }, ...d.bookings] }));
+    this.update((d) => ({
+      ...d,
+      bookings: [
+        { ...b, id: id('bk'), status: 'pending', createdAt: new Date().toISOString() },
+        ...d.bookings,
+      ],
+    }));
   }
 
   // ---------- orders & vouchers ----------
@@ -487,7 +612,10 @@ export class EngageStore {
   async setOrderStatus(orderId: string, status: OrderStatus): Promise<void> {
     if (this.remote()) {
       const saved = await this.send<Order>('patch', `/diet/orders/${orderId}`, { status });
-      this.data.update((d) => ({ ...d, orders: d.orders.map((o) => (o.id === orderId ? saved : o)) }));
+      this.data.update((d) => ({
+        ...d,
+        orders: d.orders.map((o) => (o.id === orderId ? saved : o)),
+      }));
       if (saved.voucherCode) await this.reload();
       return;
     }
@@ -497,18 +625,32 @@ export class EngageStore {
     if (status === 'paid' && order.kind === 'voucher' && !voucherCode) {
       voucherCode = this.issueLocalVoucher(order.amountTl, order.title, order.recipientName).code;
     }
-    this.update((d) => ({ ...d, orders: d.orders.map((o) => (o.id === orderId ? { ...o, status, voucherCode } : o)) }));
+    this.update((d) => ({
+      ...d,
+      orders: d.orders.map((o) => (o.id === orderId ? { ...o, status, voucherCode } : o)),
+    }));
   }
 
   addLocalOrder(o: Omit<Order, 'id' | 'code' | 'status' | 'voucherCode' | 'createdAt'>): Order {
-    const order: Order = { ...o, id: id('ord'), code: code('SIP'), status: 'awaiting_payment', voucherCode: null, createdAt: new Date().toISOString() };
+    const order: Order = {
+      ...o,
+      id: id('ord'),
+      code: code('SIP'),
+      status: 'awaiting_payment',
+      voucherCode: null,
+      createdAt: new Date().toISOString(),
+    };
     this.update((d) => ({ ...d, orders: [order, ...d.orders] }));
     return order;
   }
 
   async createVoucher(amountTl: number, title: string, recipientName: string): Promise<Voucher> {
     if (this.remote()) {
-      const v = await this.send<Voucher>('post', '/diet/vouchers', { amountTl, title, recipientName });
+      const v = await this.send<Voucher>('post', '/diet/vouchers', {
+        amountTl,
+        title,
+        recipientName,
+      });
       this.data.update((d) => ({ ...d, vouchers: [v, ...d.vouchers] }));
       return v;
     }
@@ -518,7 +660,11 @@ export class EngageStore {
   async redeemVoucher(voucherCode: string, clientId?: string): Promise<void> {
     const clean = voucherCode.trim().toUpperCase();
     if (this.remote()) {
-      const v = await this.send<Voucher>('post', `/diet/vouchers/${encodeURIComponent(clean)}/redeem`, { clientId });
+      const v = await this.send<Voucher>(
+        'post',
+        `/diet/vouchers/${encodeURIComponent(clean)}/redeem`,
+        { clientId },
+      );
       this.data.update((d) => ({ ...d, vouchers: d.vouchers.map((x) => (x.id === v.id ? v : x)) }));
       return;
     }
@@ -527,7 +673,9 @@ export class EngageStore {
     if (v.status !== 'active') throw new Error('Bu hediye çeki kullanılmış ya da iptal edilmiş.');
     this.update((d) => ({
       ...d,
-      vouchers: d.vouchers.map((x) => (x.id === v.id ? { ...x, status: 'redeemed', redeemedAt: new Date().toISOString() } : x)),
+      vouchers: d.vouchers.map((x) =>
+        x.id === v.id ? { ...x, status: 'redeemed', redeemedAt: new Date().toISOString() } : x,
+      ),
     }));
   }
 
@@ -551,12 +699,18 @@ export class EngageStore {
   addWaitlist(entry: Omit<WaitlistEntry, 'id' | 'status' | 'createdAt'>): void {
     this.update((d) => ({
       ...d,
-      waitlist: [...d.waitlist, { ...entry, id: id('wl'), status: 'waiting', createdAt: new Date().toISOString() }],
+      waitlist: [
+        ...d.waitlist,
+        { ...entry, id: id('wl'), status: 'waiting', createdAt: new Date().toISOString() },
+      ],
     }));
   }
 
   setWaitlistStatus(entryId: string, status: WaitlistEntry['status']): void {
-    this.update((d) => ({ ...d, waitlist: d.waitlist.map((w) => (w.id === entryId ? { ...w, status } : w)) }));
+    this.update((d) => ({
+      ...d,
+      waitlist: d.waitlist.map((w) => (w.id === entryId ? { ...w, status } : w)),
+    }));
   }
 
   removeWaitlist(entryId: string): void {
@@ -567,7 +721,10 @@ export class EngageStore {
   waitlistMatches(at: string): WaitlistEntry[] {
     const day = new Date(at).getDay();
     return this.waitlist()
-      .filter((w) => w.status === 'waiting' && (w.preferredDays.length === 0 || w.preferredDays.includes(day)))
+      .filter(
+        (w) =>
+          w.status === 'waiting' && (w.preferredDays.length === 0 || w.preferredDays.includes(day)),
+      )
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
@@ -575,7 +732,10 @@ export class EngageStore {
 
   saveBranch(branch: Omit<Branch, 'id'> & { id?: string }): void {
     const saved: Branch = { ...branch, id: branch.id ?? id('sube') };
-    this.update((d) => ({ ...d, branches: [...d.branches.filter((b) => b.id !== saved.id), saved] }));
+    this.update((d) => ({
+      ...d,
+      branches: [...d.branches.filter((b) => b.id !== saved.id), saved],
+    }));
   }
 
   removeBranch(branchId: string): void {
@@ -594,6 +754,67 @@ export class EngageStore {
   }
 }
 
+/** The sample clinic shown on `/k/demo-klinik` and in the demo workspace. */
+export function demoClinicSite(): ClinicSite {
+  return {
+    ...defaultSite(),
+    slug: 'demo-klinik',
+    enabled: true,
+    title: 'Arslan Beslenme Kliniği',
+    dietitianName: 'Uzm. Dyt. Deniz Arslan',
+    credentials: 'Hacettepe Üniversitesi Beslenme ve Diyetetik · Obezite & Metabolik Beslenme',
+    about:
+      'Kişiye özel, bilimsel ve sürdürülebilir beslenme programlarıyla kilo yönetimi, sporcu beslenmesi ve metabolik sağlık danışmanlığı.',
+    phone: '0532 000 00 00',
+    whatsapp: '905320000000',
+    city: 'İstanbul',
+    address: 'Bağdat Cad. No: 1, Kadıköy',
+    googleReviewUrl: 'https://g.page/r/demo/review',
+    salesEnabled: true,
+    iban: 'TR00 0000 0000 0000 0000 0000 00',
+    bankName: 'Demo Bank',
+    accountHolder: 'Deniz Arslan',
+    services: defaultSite().services.map((s, i) => ({
+      ...s,
+      priceTl: i === 0 ? 1500 : 750,
+      sellOnline: true,
+    })),
+  };
+}
+
+export function demoPosts(now = new Date().toISOString()): SitePost[] {
+  return [
+    {
+      id: 'post-demo-1',
+      type: 'recipe',
+      title: 'Yulaflı muzlu pankek',
+      summary: 'Kahvaltıya 2 ekmek + 1 meyve değişimi.',
+      body: '40 g yulaf, 1 muz, 1 yumurta ve tarçını karıştırın; yapışmaz tavada iki yüzünü pişirin.',
+      image: null,
+      beforeImage: null,
+      afterImage: null,
+      kcal: 320,
+      prepMinutes: 15,
+      published: true,
+      publishedAt: now,
+    },
+    {
+      id: 'post-demo-2',
+      type: 'blog',
+      title: 'İnsülin direncinde tabak düzeni',
+      summary: 'Yarım tabak sebze, çeyrek protein, çeyrek tam tahıl.',
+      body: 'Kan şekerini dengelemek için öğünlere sebze ve proteinle başlayın, tam tahılları sona bırakın.',
+      image: null,
+      beforeImage: null,
+      afterImage: null,
+      kcal: null,
+      prepMinutes: null,
+      published: true,
+      publishedAt: now,
+    },
+  ];
+}
+
 /** A few records so the demo account shows every screen filled in. */
 function sampleData(clientIds: string[]): Partial<EngageData> {
   const [a, b, c] = clientIds;
@@ -605,45 +826,121 @@ function sampleData(clientIds: string[]): Partial<EngageData> {
   };
   const now = today.toISOString();
   const out: Partial<EngageData> = {
-    site: {
-      ...defaultSite(),
-      slug: 'demo-klinik',
-      enabled: true,
-      title: 'Arslan Beslenme Kliniği',
-      dietitianName: 'Uzm. Dyt. Deniz Arslan',
-      credentials: 'Hacettepe Üniversitesi Beslenme ve Diyetetik · Obezite & Metabolik Beslenme',
-      about: 'Kişiye özel, bilimsel ve sürdürülebilir beslenme programlarıyla kilo yönetimi, sporcu beslenmesi ve metabolik sağlık danışmanlığı.',
-      phone: '0532 000 00 00',
-      whatsapp: '905320000000',
-      city: 'İstanbul',
-      address: 'Bağdat Cad. No: 1, Kadıköy',
-      googleReviewUrl: 'https://g.page/r/demo/review',
-      salesEnabled: true,
-      iban: 'TR00 0000 0000 0000 0000 0000 00',
-      bankName: 'Demo Bank',
-      accountHolder: 'Deniz Arslan',
-      services: defaultSite().services.map((s, i) => ({ ...s, priceTl: i === 0 ? 1500 : 750, sellOnline: true })),
-    },
+    site: demoClinicSite(),
     bookings: [
-      { id: 'bk-demo-1', name: 'Selin Aydın', phone: '0533 111 22 33', email: '', date: day(2), time: '10:30', durationMin: 60, channel: 'clinic', serviceTitle: 'İlk görüşme ve vücut analizi', note: 'Tiroid hastalığım var.', status: 'pending', createdAt: now },
+      {
+        id: 'bk-demo-1',
+        name: 'Selin Aydın',
+        phone: '0533 111 22 33',
+        email: '',
+        date: day(2),
+        time: '10:30',
+        durationMin: 60,
+        channel: 'clinic',
+        serviceTitle: 'İlk görüşme ve vücut analizi',
+        note: 'Tiroid hastalığım var.',
+        status: 'pending',
+        createdAt: now,
+      },
     ],
     orders: [
-      { id: 'ord-demo-1', code: 'SIP-7K3Q-M9TX', kind: 'voucher', title: '1000 ₺ hediye çeki', amountTl: 1000, buyerName: 'Can Yılmaz', phone: '0535 000 11 22', email: '', recipientName: 'Ece Yılmaz', message: 'Doğum günün kutlu olsun!', status: 'awaiting_payment', voucherCode: null, createdAt: now },
+      {
+        id: 'ord-demo-1',
+        code: 'SIP-7K3Q-M9TX',
+        kind: 'voucher',
+        title: '1000 ₺ hediye çeki',
+        amountTl: 1000,
+        buyerName: 'Can Yılmaz',
+        phone: '0535 000 11 22',
+        email: '',
+        recipientName: 'Ece Yılmaz',
+        message: 'Doğum günün kutlu olsun!',
+        status: 'awaiting_payment',
+        voucherCode: null,
+        createdAt: now,
+      },
     ],
-    posts: [
-      { id: 'post-demo-1', type: 'recipe', title: 'Yulaflı muzlu pankek', summary: 'Kahvaltıya 2 ekmek + 1 meyve değişimi.', body: '40 g yulaf, 1 muz, 1 yumurta ve tarçını karıştırın; yapışmaz tavada iki yüzünü pişirin.', image: null, beforeImage: null, afterImage: null, kcal: 320, prepMinutes: 15, published: true, publishedAt: now },
-      { id: 'post-demo-2', type: 'blog', title: 'İnsülin direncinde tabak düzeni', summary: 'Yarım tabak sebze, çeyrek protein, çeyrek tam tahıl.', body: 'Kan şekerini dengelemek için öğünlere sebze ve proteinle başlayın, tam tahılları sona bırakın.', image: null, beforeImage: null, afterImage: null, kcal: null, prepMinutes: null, published: true, publishedAt: now },
-    ],
+    posts: demoPosts(now),
   };
   if (a) {
     out.mealLogs = [
-      { id: 'meal-demo-1', clientId: a, date: day(0), slot: 'breakfast', time: '08:10', note: 'Porsiyon tam', photo: null, rating: 'great', comment: 'Çok güzel', reviewedAt: now, createdAt: now },
-      { id: 'meal-demo-2', clientId: a, date: day(0), slot: 'lunch', time: '13:05', note: 'Izgara tavuk, bulgur pilavı', photo: null, rating: null, comment: '', reviewedAt: null, createdAt: now },
+      {
+        id: 'meal-demo-1',
+        clientId: a,
+        date: day(0),
+        slot: 'breakfast',
+        time: '08:10',
+        note: 'Porsiyon tam',
+        photo: null,
+        rating: 'great',
+        comment: 'Çok güzel',
+        reviewedAt: now,
+        createdAt: now,
+      },
+      {
+        id: 'meal-demo-2',
+        clientId: a,
+        date: day(0),
+        slot: 'lunch',
+        time: '13:05',
+        note: 'Izgara tavuk, bulgur pilavı',
+        photo: null,
+        rating: null,
+        comment: '',
+        reviewedAt: null,
+        createdAt: now,
+      },
     ];
-    out.loyalty = [{ clientId: a, points: 45, stamps: 4, rewardsEarned: 0, history: [{ at: now, points: 10, stamps: 1, reason: 'Kontrol seansı' }] }];
-    out.surveys = [{ id: 'srv-demo-1', clientId: a, clientName: 'Demo danışan', consultationId: null, score: 5, comment: 'Çok memnunum, motivasyonum arttı.', reviewOffered: true, createdAt: now }];
+    out.loyalty = [
+      {
+        clientId: a,
+        points: 45,
+        stamps: 4,
+        rewardsEarned: 0,
+        history: [{ at: now, points: 10, stamps: 1, reason: 'Kontrol seansı' }],
+      },
+    ];
+    out.surveys = [
+      {
+        id: 'srv-demo-1',
+        clientId: a,
+        clientName: 'Demo danışan',
+        consultationId: null,
+        score: 5,
+        comment: 'Çok memnunum, motivasyonum arttı.',
+        reviewOffered: true,
+        createdAt: now,
+      },
+    ];
   }
-  if (b) out.waitlist = [{ id: 'wl-demo-1', clientId: b, name: 'Bekleyen danışan', phone: '0532 222 33 44', preferredDays: [2, 4], preferredTimes: 'Öğleden sonra', channel: 'video', note: '', status: 'waiting', createdAt: now }];
-  if (c) out.surveys = [...(out.surveys ?? []), { id: 'srv-demo-2', clientId: c, clientName: 'Demo danışan 2', consultationId: null, score: 3, comment: 'Randevu saatleri esnek olabilir.', reviewOffered: false, createdAt: now }];
+  if (b)
+    out.waitlist = [
+      {
+        id: 'wl-demo-1',
+        clientId: b,
+        name: 'Bekleyen danışan',
+        phone: '0532 222 33 44',
+        preferredDays: [2, 4],
+        preferredTimes: 'Öğleden sonra',
+        channel: 'video',
+        note: '',
+        status: 'waiting',
+        createdAt: now,
+      },
+    ];
+  if (c)
+    out.surveys = [
+      ...(out.surveys ?? []),
+      {
+        id: 'srv-demo-2',
+        clientId: c,
+        clientName: 'Demo danışan 2',
+        consultationId: null,
+        score: 3,
+        comment: 'Randevu saatleri esnek olabilir.',
+        reviewOffered: false,
+        createdAt: now,
+      },
+    ];
   return out;
 }

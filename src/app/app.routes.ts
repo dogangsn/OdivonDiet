@@ -46,6 +46,11 @@ export const routes: Routes = [
       import('./features/finance/payment-checkout-page').then((m) => m.PaymentCheckoutPage),
   },
   {
+    path: 'k/:slug',
+    title: 'Online randevu · Diyetisyen',
+    loadComponent: () => import('./features/site/public-site-page').then((m) => m.PublicSitePage),
+  },
+  {
     path: 'login',
     title: 'Diyetisyen girişi · OdivonDiet',
     loadComponent: () => import('./features/auth/auth-page').then((m) => m.AuthPage),
@@ -145,6 +150,16 @@ export const routes: Routes = [
         path: 'crm',
         title: 'CRM, Şablonlar & Mobil Portal Giriş Yönetimi · OdivonDiet',
         loadComponent: () => import('./features/crm/crm-page').then((m) => m.CrmPage),
+      },
+      {
+        path: 'engage',
+        title: 'Danışan etkileşimi · OdivonDiet',
+        loadComponent: () => import('./features/engage/engage-page').then((m) => m.EngagePage),
+      },
+      {
+        path: 'site',
+        title: 'Klinik web sitesi · OdivonDiet',
+        loadComponent: () => import('./features/site/site-page').then((m) => m.SitePage),
       },
       {
         path: 'requests',
