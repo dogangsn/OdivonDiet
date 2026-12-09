@@ -23,10 +23,19 @@ import {
   WaitlistEntry,
   defaultSite,
 } from '../../domain/engage.models';
+import { Client, ProgramType, Sex } from '../../domain/diet.models';
 import { AuthStore } from '../auth/auth-store';
 import { DietStore } from './diet-store';
 import { PortalStore } from './portal-store';
 import { SAMPLE_WORKSPACE, loadWorkspacePart, saveWorkspacePart } from './workspace';
+
+export interface BookingNewClient {
+  sex: Sex;
+  heightCm: number;
+  startWeightKg: number;
+  targetWeightKg: number;
+  program?: ProgramType;
+}
 
 interface EngageData {
   mealLogs: MealLog[];
@@ -557,10 +566,35 @@ export class EngageStore {
 
   // ---------- bookings ----------
 
-  async setBookingStatus(bookingId: string, status: BookingStatus): Promise<void> {
+  /** The panel client with the booking's phone (last 10 digits) or e-mail, if any. */
+  clientForBooking(booking: Booking): Client | null {
+    const phone = booking.phone.replace(/\D/g, '').slice(-10);
+    const email = booking.email.trim().toLowerCase();
+    return (
+      this.diet
+        .clients()
+        .find((c) => phone.length === 10 && c.phone.replace(/\D/g, '').slice(-10) === phone) ??
+      this.diet.clients().find((c) => !!email && c.email.toLowerCase() === email) ??
+      null
+    );
+  }
+
+  /**
+   * Confirms or rejects an online booking. A confirmed booking goes into the calendar: for a
+   * known client directly, for someone new after a client record is opened from `newClient`.
+   * MainAPI does the same on its side and e-mails the visitor.
+   */
+  async setBookingStatus(
+    bookingId: string,
+    status: BookingStatus,
+    newClient?: BookingNewClient,
+  ): Promise<void> {
     const booking = this.bookings().find((b) => b.id === bookingId);
     if (this.remote()) {
-      const saved = await this.send<Booking>('patch', `/diet/bookings/${bookingId}`, { status });
+      const saved = await this.send<Booking>('patch', `/diet/bookings/${bookingId}`, {
+        status,
+        ...(newClient ? { newClient } : {}),
+      });
       this.data.update((d) => ({
         ...d,
         bookings: d.bookings.map((b) => (b.id === bookingId ? saved : b)),
@@ -571,28 +605,41 @@ export class EngageStore {
         bookings: d.bookings.map((b) => (b.id === bookingId ? { ...b, status } : b)),
       }));
     }
-    // A confirmed booking from a known client goes into the panel's calendar.
-    if (status === 'confirmed' && booking) {
-      const phone = booking.phone.replace(/\D/g, '').slice(-10);
-      const client = this.diet
-        .clients()
-        .find(
-          (c) =>
-            (phone && c.phone.replace(/\D/g, '').endsWith(phone)) ||
-            (booking.email && c.email.toLowerCase() === booking.email),
-        );
-      if (client) {
-        this.diet.addConsultation({
-          clientId: client.id,
-          at: new Date(`${booking.date}T${booking.time}:00+03:00`).toISOString(),
-          durationMin: booking.durationMin,
-          channel: booking.channel,
-          status: 'scheduled',
-          adherence: null,
-          notes: `Online randevu${booking.serviceTitle ? ` · ${booking.serviceTitle}` : ''}${booking.note ? ` · ${booking.note}` : ''}`,
-          nextAction: '',
-        } as never);
-      }
+    if (status !== 'confirmed' || !booking) return;
+    let client = this.clientForBooking(booking);
+    if (!client && newClient) {
+      const words = booking.name.trim().split(/\s+/);
+      const lastName = words.length > 1 ? words.pop()! : '';
+      client = this.diet.saveClient({
+        firstName: words.join(' '),
+        lastName,
+        email: booking.email,
+        phone: booking.phone,
+        birthDate: '',
+        sex: newClient.sex,
+        heightCm: newClient.heightCm,
+        startWeightKg: newClient.startWeightKg,
+        targetWeightKg: newClient.targetWeightKg,
+        activity: 'light',
+        program: newClient.program ?? 'healthy',
+        conditions: [],
+        allergies: [],
+        consentAt: null,
+        status: 'active',
+        clinicalNotes: booking.note ? `Online randevu notu: ${booking.note}` : '',
+      });
+    }
+    if (client) {
+      this.diet.addConsultation({
+        clientId: client.id,
+        at: new Date(`${booking.date}T${booking.time}:00+03:00`).toISOString(),
+        durationMin: booking.durationMin,
+        channel: booking.channel,
+        status: 'scheduled',
+        adherence: null,
+        notes: `Online randevu${booking.serviceTitle ? ` · ${booking.serviceTitle}` : ''}${booking.note ? ` · ${booking.note}` : ''}`,
+        nextAction: '',
+      } as never);
     }
   }
 

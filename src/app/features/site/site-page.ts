@@ -1,10 +1,11 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
-import { EngageStore } from '../../core/data/engage-store';
+import { BookingNewClient, EngageStore } from '../../core/data/engage-store';
 import { Notify } from '../../core/notify/notify';
-import { CHANNEL_LABELS, ConsultationChannel } from '../../domain/diet.models';
+import { CHANNEL_LABELS, ConsultationChannel, Sex } from '../../domain/diet.models';
 import {
   BOOKING_STATUS_LABELS,
+  Booking,
   ClinicSite,
   ORDER_STATUS_LABELS,
   POST_TYPE_LABELS,
@@ -609,7 +610,7 @@ export function toSlug(text: string): string {
                     <button
                       type="button"
                       class="odv-btn-primary !px-2.5 !text-xs"
-                      (click)="setBooking(b.id, 'confirmed')"
+                      (click)="confirmBooking(b)"
                     >
                       Onayla
                     </button>
@@ -641,6 +642,92 @@ export function toSlug(text: string): string {
                     rel="noopener"
                     >WhatsApp</a
                   >
+                  @if (newClientFor() === b.id) {
+                    <form
+                      class="mt-2 grid w-full gap-3 rounded-xl bg-violet-50 p-3 text-xs sm:grid-cols-5 dark:bg-violet-950/40"
+                      (submit)="confirmWithNewClient($event, b.id)"
+                    >
+                      <p class="sm:col-span-5">
+                        <strong>{{ b.name }}</strong> kayıtlı bir danışan değil. Danışan olarak
+                        ekleyip görüşmeyi takvime koyalım; ölçümleri ilk görüşmede
+                        güncelleyebilirsiniz.
+                      </p>
+                      <label class="block font-semibold"
+                        >Cinsiyet
+                        <select
+                          class="odv-input mt-1"
+                          [value]="newClient().sex"
+                          (change)="patchNewClient({ sex: $any(val($event)) })"
+                        >
+                          <option value="female">Kadın</option>
+                          <option value="male">Erkek</option>
+                        </select>
+                      </label>
+                      <label class="block font-semibold"
+                        >Boy (cm)
+                        <input
+                          class="odv-input mt-1"
+                          type="number"
+                          min="50"
+                          max="250"
+                          required
+                          [value]="newClient().heightCm ?? ''"
+                          (input)="patchNewClient({ heightCm: num($event) })"
+                        />
+                      </label>
+                      <label class="block font-semibold"
+                        >Kilo (kg)
+                        <input
+                          class="odv-input mt-1"
+                          type="number"
+                          min="10"
+                          max="400"
+                          step="0.1"
+                          required
+                          [value]="newClient().startWeightKg ?? ''"
+                          (input)="patchNewClient({ startWeightKg: num($event) })"
+                        />
+                      </label>
+                      <label class="block font-semibold"
+                        >Hedef kilo (kg)
+                        <input
+                          class="odv-input mt-1"
+                          type="number"
+                          min="10"
+                          max="400"
+                          step="0.1"
+                          required
+                          [value]="newClient().targetWeightKg ?? ''"
+                          (input)="patchNewClient({ targetWeightKg: num($event) })"
+                        />
+                      </label>
+                      <div class="flex items-end gap-2">
+                        <button
+                          type="submit"
+                          class="odv-btn-primary !px-2.5 !text-xs"
+                          [disabled]="saving()"
+                        >
+                          Ekle ve onayla
+                        </button>
+                      </div>
+                      <div class="flex flex-wrap gap-2 sm:col-span-5">
+                        <button
+                          type="button"
+                          class="odv-btn-secondary !px-2.5 !text-xs"
+                          (click)="setBooking(b.id, 'confirmed')"
+                        >
+                          Danışan eklemeden onayla
+                        </button>
+                        <button
+                          type="button"
+                          class="odv-btn-ghost !px-2.5 !text-xs"
+                          (click)="newClientFor.set(null)"
+                        >
+                          Vazgeç
+                        </button>
+                      </div>
+                    </form>
+                  }
                 </li>
               }
             </ul>
@@ -649,7 +736,7 @@ export function toSlug(text: string): string {
               <app-empty-state
                 icon="event_available"
                 title="Bekleyen randevu yok"
-                body="Sitenizden gelen randevu talepleri burada onayınızı bekler. Onayladığınız talep, telefon ya da e-postası kayıtlı bir danışana aitse takvime eklenir."
+                body="Sitenizden gelen randevu talepleri burada onayınızı bekler; yeni talepler e-postanıza da gelir. Onayladığınızda kişi kayıtlı değilse danışan olarak eklenir, görüşme takvime düşer ve kişiye e-posta gider."
               />
             </div>
           }
@@ -1065,6 +1152,18 @@ export class SitePage {
   readonly saving = signal(false);
   readonly draft = linkedSignal<ClinicSite>(() => this.engage.site());
   readonly bookingFilter = signal<'pending' | 'all'>('pending');
+  readonly newClientFor = signal<string | null>(null);
+  readonly newClient = signal<{
+    sex: Sex;
+    heightCm: number | null;
+    startWeightKg: number | null;
+    targetWeightKg: number | null;
+  }>({
+    sex: 'female',
+    heightCm: null,
+    startWeightKg: null,
+    targetWeightKg: null,
+  });
   readonly post = signal<PostDraft>(emptyPost());
   readonly voucher = signal<{ amount: number | null; recipient: string }>({
     amount: null,
@@ -1203,13 +1302,50 @@ export class SitePage {
     });
   }
 
-  async setBooking(id: string, status: 'confirmed' | 'rejected'): Promise<void> {
+  async setBooking(
+    id: string,
+    status: 'confirmed' | 'rejected',
+    newClient?: BookingNewClient,
+  ): Promise<void> {
     await this.run(async () => {
-      await this.engage.setBookingStatus(id, status);
+      await this.engage.setBookingStatus(id, status, newClient);
+      this.newClientFor.set(null);
       this.notify.success(
         status === 'confirmed' ? 'Randevu onaylandı' : 'Randevu reddedildi',
-        status === 'confirmed' ? 'Danışana WhatsApp ile haber verebilirsiniz.' : undefined,
+        this.engage.remote()
+          ? 'Kişiye e-posta ile bilgi verildi (e-posta bıraktıysa).'
+          : 'Kişiye WhatsApp ile haber verebilirsiniz.',
       );
+    });
+  }
+
+  confirmBooking(b: Booking): void {
+    if (this.engage.clientForBooking(b)) {
+      void this.setBooking(b.id, 'confirmed');
+      return;
+    }
+    this.newClient.set({
+      sex: 'female',
+      heightCm: null,
+      startWeightKg: null,
+      targetWeightKg: null,
+    });
+    this.newClientFor.set(b.id);
+  }
+
+  patchNewClient(p: Partial<ReturnType<typeof this.newClient>>): void {
+    this.newClient.update((c) => ({ ...c, ...p }));
+  }
+
+  async confirmWithNewClient(event: Event, id: string): Promise<void> {
+    event.preventDefault();
+    const c = this.newClient();
+    if (!c.heightCm || !c.startWeightKg || !c.targetWeightKg) return;
+    await this.setBooking(id, 'confirmed', {
+      sex: c.sex,
+      heightCm: c.heightCm,
+      startWeightKg: c.startWeightKg,
+      targetWeightKg: c.targetWeightKg,
     });
   }
 

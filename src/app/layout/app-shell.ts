@@ -4,6 +4,7 @@ import { AuthStore } from '../core/auth/auth-store';
 import { PinLength, ScreenLockStore } from '../core/auth/screen-lock.store';
 import { SubscriptionStore } from '../core/billing/subscription-store';
 import { DietStore } from '../core/data/diet-store';
+import { EngageStore } from '../core/data/engage-store';
 import { PortalStore } from '../core/data/portal-store';
 import { I18nStore, SupportedLang } from '../core/i18n/i18n';
 import { ThemeStore } from '../core/theme/theme-store';
@@ -690,6 +691,7 @@ export class AppShell {
   readonly qa = inject(QuickActions);
   private readonly store = inject(DietStore);
   private readonly portal = inject(PortalStore);
+  private readonly engage = inject(EngageStore);
   private readonly router = inject(Router);
   private readonly navStorageKey = 'odivon:nav-collapsed';
   readonly mobileOpen = signal(false);
@@ -749,6 +751,8 @@ export class AppShell {
     '/messages': this.portal.dietitianUnread(),
     '/requests': this.portal.openRequestCount(),
     '/tasks': this.portal.overdueTaskCount(),
+    '/engage': this.engage.pendingMealLogs().length,
+    '/site': this.engage.pendingBookings().length + this.engage.openOrders().length,
   }));
 
   constructor() {
