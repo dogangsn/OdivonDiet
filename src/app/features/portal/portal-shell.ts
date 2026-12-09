@@ -22,6 +22,7 @@ interface PortalNavGroup {
 const NAV: readonly PortalNavItem[] = [
   { path: '/portal', icon: 'home', label: 'Özet', tab: true },
   { path: '/portal/plan', icon: 'restaurant_menu', label: 'Planım', tab: true },
+  { path: '/portal/meals', icon: 'photo_camera', label: 'Öğünlerim', tab: false },
   { path: '/portal/progress', icon: 'monitoring', label: 'İlerlemem', tab: true },
   { path: '/portal/tasks', icon: 'task_alt', label: 'Görevler', tab: true },
   { path: '/portal/messages', icon: 'forum', label: 'Mesajlar', tab: true },
@@ -32,11 +33,11 @@ const NAV: readonly PortalNavItem[] = [
 const NAV_GROUPS: readonly PortalNavGroup[] = [
   {
     label: 'Beslenme & Takip',
-    items: NAV.slice(0, 4),
+    items: NAV.slice(0, 5),
   },
   {
     label: 'İletişim & Hesap',
-    items: NAV.slice(4),
+    items: NAV.slice(5),
   },
 ];
 

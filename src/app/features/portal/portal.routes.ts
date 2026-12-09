@@ -35,6 +35,11 @@ export const PORTAL_ROUTES: Routes = [
         loadComponent: () => import('./portal-plan').then((m) => m.PortalPlan),
       },
       {
+        path: 'meals',
+        title: 'Öğün günlüğüm · Danışan portalı',
+        loadComponent: () => import('./portal-meals').then((m) => m.PortalMeals),
+      },
+      {
         path: 'progress',
         title: 'İlerlemem · Danışan portalı',
         loadComponent: () => import('./portal-progress').then((m) => m.PortalProgress),

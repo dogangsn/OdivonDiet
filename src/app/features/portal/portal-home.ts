@@ -10,6 +10,7 @@ import { EmptyState } from '../../shared/ui/empty-state';
 import { ProgressBar } from '../../shared/ui/progress-bar';
 import { toneClass } from '../../shared/ui/tone';
 import { ConsentCard } from './consent-card';
+import { PortalEngageCards } from './portal-engage-cards';
 
 interface DailyHabitState {
   readonly waterGlasses: number;
@@ -19,7 +20,7 @@ interface DailyHabitState {
 
 @Component({
   selector: 'app-portal-home',
-  imports: [RouterLink, DatePipe, DecimalPipe, ProgressBar, EmptyState, ConsentCard],
+  imports: [RouterLink, DatePipe, DecimalPipe, ProgressBar, EmptyState, ConsentCard, PortalEngageCards],
   template: `
     @if (member.view(); as v) {
       <div class="animate-fade-up space-y-6">
@@ -51,6 +52,8 @@ interface DailyHabitState {
         @if (!v.client.consentAt) {
           <app-consent-card />
         }
+
+        <app-portal-engage-cards />
 
         <section class="grid grid-cols-2 gap-3 lg:grid-cols-4" aria-label="Özet">
           <div class="odv-card p-4">
