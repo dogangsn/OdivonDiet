@@ -3,6 +3,7 @@ import { HttpTestingController, provideHttpClientTesting } from '@angular/common
 import { TestBed } from '@angular/core/testing';
 import { provideRouter } from '@angular/router';
 import axe from 'axe-core';
+import { demoClinicSite } from '../../core/data/engage-store';
 import { PublicSitePage } from './public-site-page';
 
 describe('PublicSitePage', () => {
@@ -48,5 +49,39 @@ describe('PublicSitePage', () => {
     page.patchCalc({ height: 170, weight: 70, age: 30, sex: 'f', activity: 1.2 });
     expect(page.bmi()?.value).toBeCloseTo(24.2, 1);
     expect(page.kcal()?.bmr).toBeCloseTo(1451.5, 1);
+  });
+  it('shows the card payment result after returning from the payment page', async () => {
+    await TestBed.configureTestingModule({
+      imports: [PublicSitePage],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting()],
+    }).compileComponents();
+    const fixture = TestBed.createComponent(PublicSitePage);
+    fixture.componentRef.setInput('slug', 'arslan');
+    fixture.componentRef.setInput('paymentSession', 'ps_1');
+    fixture.detectChanges();
+    const http = TestBed.inject(HttpTestingController);
+    http.expectOne((r) => r.url.endsWith('/diet/public/site/arslan')).flush({
+      data: {
+        ...demoClinicSite(),
+        slug: 'arslan',
+        maxDaysAhead: 60,
+        posts: [],
+        salesEnabled: true,
+        cardPayments: true,
+        bankTransfer: false,
+      },
+    });
+    await fixture.whenStable();
+    http.expectOne((r) => r.url.endsWith('/diet/public/site/arslan/payments/ps_1')).flush({
+      data: { status: 'succeeded', code: 'S-1001', title: 'Hediye çeki', amountTl: 1500, voucherCode: 'HC-ABCD' },
+    });
+    await fixture.whenStable();
+    fixture.detectChanges();
+    const page = fixture.componentInstance;
+    expect(page.canCard()).toBe(true);
+    expect(page.canTransfer()).toBe(false);
+    const text = (fixture.nativeElement as HTMLElement).textContent ?? '';
+    expect(text).toContain('Ödemeniz alındı: S-1001');
+    expect(text).toContain('HC-ABCD');
   });
 });

@@ -17,6 +17,7 @@ import {
 } from '../../domain/engage.models';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { PageHeader } from '../../shared/ui/page-header';
+import { PaymentKeysCard } from './payment-keys-card';
 
 type Tab = 'settings' | 'bookings' | 'posts' | 'sales' | 'branches';
 
@@ -79,7 +80,7 @@ export function toSlug(text: string): string {
  */
 @Component({
   selector: 'app-site-page',
-  imports: [PageHeader, EmptyState, DatePipe, DecimalPipe],
+  imports: [PageHeader, EmptyState, DatePipe, DecimalPipe, PaymentKeysCard],
   template: `
     <div class="animate-fade-up space-y-6">
       <app-page-header
@@ -448,7 +449,7 @@ export function toSlug(text: string): string {
             </section>
 
             <section class="odv-card space-y-4 p-5">
-              <h2 class="text-sm font-bold">Online satış (havale / EFT)</h2>
+              <h2 class="text-sm font-bold">Online satış</h2>
               <label class="flex items-center gap-2 text-sm">
                 <input
                   type="checkbox"
@@ -484,10 +485,16 @@ export function toSlug(text: string): string {
                 </label>
               </div>
               <p class="text-xs text-slate-500">
-                Alıcı sipariş koduyla havale yapar; ödemeyi "Satışlar" sekmesinden onayladığınızda
-                hediye çeki kodu oluşur.
+                Havale/EFT için IBAN girin: alıcı sipariş koduyla havale yapar, ödemeyi "Satışlar"
+                sekmesinden onayladığınızda hediye çeki kodu oluşur. Aşağıda iyzico anahtarlarınızı
+                girerseniz alıcılar kartla da öder; kartla ödenen siparişler otomatik onaylanır. İkisinden
+                biri yeterli.
               </p>
             </section>
+
+            @if (engage.remote()) {
+              <app-payment-keys-card />
+            }
 
             <section class="odv-card space-y-4 p-5">
               <h2 class="text-sm font-bold">Onam formu ve sadakat</h2>
@@ -1288,8 +1295,9 @@ export class SitePage {
       );
       return;
     }
-    if (d.salesEnabled && !d.iban.replace(/\s/g, '').match(/^TR\d{24}$/)) {
-      this.notify.error('IBAN geçersiz', 'Online satış için TR ile başlayan 26 haneli IBAN girin.');
+    const iban = d.iban.replace(/\s/g, '');
+    if (d.salesEnabled && iban && !/^TR\d{24}$/.test(iban)) {
+      this.notify.error('IBAN geçersiz', 'TR ile başlayan 26 haneli IBAN girin ya da boş bırakın.');
       return;
     }
     if (d.workStart >= d.workEnd) {

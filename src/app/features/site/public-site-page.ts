@@ -40,7 +40,14 @@ type PublicSite = Pick<
   | 'slotMinutes'
   | 'channels'
   | 'salesEnabled'
-> & { services: readonly SiteService[]; posts: readonly SitePost[]; maxDaysAhead: number };
+> & {
+  services: readonly SiteService[];
+  posts: readonly SitePost[];
+  maxDaysAhead: number;
+  /** MainAPI: the clinic takes cards (its own iyzico account) and/or bank transfer. */
+  cardPayments?: boolean;
+  bankTransfer?: boolean;
+};
 
 /** remote = MainAPI; local = the panel's own workspace in this browser; demo = built-in sample. */
 type Mode = 'remote' | 'local' | 'demo';
@@ -635,7 +642,29 @@ function errorText(e: unknown, fallback: string): string {
           @if (s.salesEnabled) {
             <section id="satin-al" class="scroll-mt-20 space-y-4" aria-labelledby="buy-title">
               <h2 id="buy-title" class="text-xl font-bold">Paket ve hediye çeki satın al</h2>
-              @if (payment(); as p) {
+              @if (cardResult(); as r) {
+                <div
+                  class="space-y-2 rounded-2xl border p-5 text-sm"
+                  [class]="r.ok ? 'border-emerald-300 bg-emerald-50 text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100' : r.pending ? 'border-amber-300 bg-amber-50 text-amber-950 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-100' : 'border-rose-300 bg-rose-50 text-rose-950 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-100'"
+                  role="status"
+                >
+                  @if (r.ok) {
+                    <strong class="block text-base">Ödemeniz alındı{{ r.code ? ': ' + r.code : '' }}</strong>
+                    <p>{{ r.title }} · <strong class="tabular">₺{{ r.amountTl | number: '1.0-0' }}</strong></p>
+                    @if (r.voucherCode) {
+                      <p>Hediye çeki kodunuz: <strong class="tabular select-all">{{ r.voucherCode }}</strong></p>
+                    }
+                    <p>E-posta bıraktıysanız bilgiler e-postanıza da gönderildi.</p>
+                  } @else if (r.pending) {
+                    <strong class="block text-base">Ödemeniz kontrol ediliyor</strong>
+                    <p>Sonuç birkaç dakika içinde kesinleşir. Kartınızdan çekim yapıldıysa klinik sizinle iletişime geçecek.</p>
+                  } @else {
+                    <strong class="block text-base">Ödeme tamamlanamadı</strong>
+                    <p>Kartınızdan çekim yapılmadı. Tekrar deneyebilir ya da havale ile ödeyebilirsiniz.</p>
+                  }
+                  <button type="button" class="underline" (click)="cardResult.set(null)">Yeni sipariş</button>
+                </div>
+              } @else if (payment(); as p) {
                 <div
                   class="space-y-2 rounded-2xl border border-emerald-300 bg-emerald-50 p-5 text-sm text-emerald-950 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100"
                   role="status"
@@ -787,6 +816,12 @@ function errorText(e: unknown, fallback: string): string {
                         (input)="patchContact({ email: val($event) })"
                       />
                     </label>
+                    @if (canCard() && canTransfer()) {
+                      <div class="odv-segment" role="group" aria-label="Ödeme yöntemi">
+                        <button type="button" class="odv-segment-item" [attr.aria-pressed]="payWith() === 'card'" (click)="payWith.set('card')">Kredi kartı</button>
+                        <button type="button" class="odv-segment-item" [attr.aria-pressed]="payWith() === 'transfer'" (click)="payWith.set('transfer')">Havale / EFT</button>
+                      </div>
+                    }
                     <label class="flex items-start gap-2 text-xs">
                       <input
                         type="checkbox"
@@ -797,7 +832,8 @@ function errorText(e: unknown, fallback: string): string {
                       />
                       <span
                         >Ön bilgilendirme ve mesafeli satış koşullarını, kişisel verilerimin sipariş
-                        için işlenmesini kabul ediyorum. Ödeme havale/EFT ile yapılır.</span
+                        için işlenmesini kabul ediyorum.
+                        {{ payWith() === 'card' ? 'Ödeme iyzico güvenli ödeme sayfasında 3D Secure ile alınır.' : 'Ödeme havale/EFT ile yapılır.' }}</span
                       >
                     </label>
                     @if (orderError()) {
@@ -813,7 +849,8 @@ function errorText(e: unknown, fallback: string): string {
                       class="w-full rounded-xl bg-[var(--brand)] px-4 py-2.5 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
                       [disabled]="busy()"
                     >
-                      Sipariş ver{{
+                      {{ payWith() === 'card' ? 'Kartla öde' : 'Sipariş ver'
+                      }}{{
                         orderAmount() ? ' · ₺' + (orderAmount() | number: '1.0-0') : ''
                       }}
                     </button>
@@ -921,6 +958,8 @@ function errorText(e: unknown, fallback: string): string {
 })
 export class PublicSitePage {
   readonly slug = input.required<string>();
+  /** Set by MainAPI when the visitor comes back from the card payment page. */
+  readonly paymentSession = input<string>();
 
   private readonly http = inject(HttpClient);
   private readonly engage = inject(EngageStore);
@@ -962,6 +1001,10 @@ export class PublicSitePage {
   readonly terms = signal(false);
   readonly orderError = signal<string | null>(null);
   readonly payment = signal<Payment | null>(null);
+  readonly payWith = signal<'card' | 'transfer'>('transfer');
+  readonly cardResult = signal<{ ok: boolean; pending: boolean; code: string | null; title: string | null; amountTl: number; voucherCode: string | null } | null>(null);
+  readonly canCard = computed(() => this.mode() === 'remote' && !!this.site()?.cardPayments);
+  readonly canTransfer = computed(() => this.mode() !== 'remote' || this.site()?.bankTransfer !== false);
   readonly voucherCode = signal('');
   readonly voucherResult = signal<string | null>(null);
 
@@ -1081,6 +1124,29 @@ export class PublicSitePage {
     this.site.set(site);
     this.bookingChannel.set(site.channels[0] ?? 'clinic');
     if (!site.services.some((s) => s.sellOnline && s.priceTl)) this.orderKind.set('voucher');
+    this.payWith.set(this.mode() === 'remote' && site.cardPayments ? 'card' : 'transfer');
+    const sessionId = this.paymentSession();
+    if (sessionId && this.mode() === 'remote') void this.loadCardResult(sessionId);
+  }
+
+  private async loadCardResult(sessionId: string): Promise<void> {
+    type Res = { status: string; code: string | null; title: string | null; amountTl: number; voucherCode: string | null };
+    for (let attempt = 0; attempt < 4; attempt++) {
+      try {
+        const raw = await firstValueFrom(
+          this.http.get<Res | { data: Res }>(`${this.base}/diet/public/site/${encodeURIComponent(this.slug())}/payments/${encodeURIComponent(sessionId)}`),
+        );
+        const res = 'data' in raw ? raw.data : raw;
+        const pending = res.status === 'pending' || res.status === 'initializing';
+        this.cardResult.set({ ok: res.status === 'succeeded', pending, code: res.code, title: res.title, amountTl: res.amountTl, voucherCode: res.voucherCode });
+        if (!pending) break;
+      } catch {
+        this.cardResult.set({ ok: false, pending: false, code: null, title: null, amountTl: 0, voucherCode: null });
+        break;
+      }
+      await new Promise((r) => setTimeout(r, 2500));
+    }
+    if (typeof document !== 'undefined') document.getElementById('satin-al')?.scrollIntoView({ behavior: 'smooth' });
   }
 
   val(event: Event): string {
@@ -1271,6 +1337,7 @@ export class PublicSitePage {
       recipientName: kind === 'voucher' ? this.recipient().trim() || undefined : undefined,
       message: kind === 'voucher' ? this.giftMessage().trim() || undefined : undefined,
       terms: true,
+      payWith: this.mode() === 'remote' ? this.payWith() : undefined,
     };
     const title = service ? service.title : `${this.voucherAmount()} ₺ hediye çeki`;
     this.busy.set(true);
