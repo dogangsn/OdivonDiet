@@ -47,7 +47,7 @@ interface EngageData {
   bookings: Booking[];
   orders: Order[];
   vouchers: Voucher[];
-  /** Panel-only. */
+  /** Front desk (MainAPI `/diet/waitlist|branches|cash-check` for real accounts). */
   waitlist: WaitlistEntry[];
   branches: Branch[];
   /** Kasa kontrolü: consultation ids the dietitian marked as "no payment expected". */
@@ -102,7 +102,8 @@ function code(prefix: string): string {
  *
  * Real accounts read and write MainAPI (`/diet/*`, `/diet/portal/*`); the demo and sample
  * workspaces keep the same records locally so every screen works without a backend. Wait
- * list, branches and the cash check are panel-only and always live in the workspace.
+ * list, branches and cash-check marks saved in the browser before they moved to MainAPI are
+ * uploaded once on the first remote load.
  */
 @Injectable({ providedIn: 'root' })
 export class EngageStore {
@@ -117,6 +118,8 @@ export class EngageStore {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly surveySummaryRemote = signal<SurveySummary | null>(null);
+  /** MainAPI serves the front-desk endpoints (until it does, they stay in this browser). */
+  private readonly deskRemote = signal(false);
 
   /** Real (Firebase) account: data lives in MainAPI. */
   readonly remote = computed(() => {
@@ -233,6 +236,9 @@ export class EngageStore {
           this.get<Booking[]>('/diet/bookings'),
           this.get<Order[]>('/diet/orders'),
           this.get<Voucher[]>('/diet/vouchers'),
+          this.get<WaitlistEntry[]>('/diet/waitlist'),
+          this.get<Branch[]>('/diet/branches'),
+          this.get<{ ignored: string[] }>('/diet/cash-check'),
         ]);
         const v = <T>(i: number): T | undefined =>
           settled[i].status === 'fulfilled'
@@ -252,6 +258,15 @@ export class EngageStore {
           orders: v<Order[]>(7) ?? d.orders,
           vouchers: v<Voucher[]>(8) ?? d.vouchers,
         }));
+        const desk = {
+          waitlist: v<WaitlistEntry[]>(9),
+          branches: v<Branch[]>(10),
+          cashIgnored: v<{ ignored: string[] }>(11)?.ignored,
+        };
+        if (desk.waitlist && desk.branches && desk.cashIgnored) {
+          this.deskRemote.set(true);
+          await this.syncDesk(desk.waitlist, desk.branches, desk.cashIgnored);
+        }
         if (settled.every((s) => s.status === 'rejected')) this.error.set('Sunucuya ulaşılamadı.');
       }
     } catch {
@@ -741,27 +756,91 @@ export class EngageStore {
     return v;
   }
 
-  // ---------- wait list (panel-only) ----------
+  // ---------- front desk: wait list, branches, cash check ----------
 
-  addWaitlist(entry: Omit<WaitlistEntry, 'id' | 'status' | 'createdAt'>): void {
-    this.update((d) => ({
-      ...d,
-      waitlist: [
-        ...d.waitlist,
-        { ...entry, id: id('wl'), status: 'waiting', createdAt: new Date().toISOString() },
-      ],
-    }));
+  /**
+   * Takes the server's wait list, branches and cash-check marks. The first time, records that
+   * were kept only in this browser are uploaded so nothing is lost in the move to MainAPI.
+   */
+  private async syncDesk(
+    waitlist: WaitlistEntry[],
+    branches: Branch[],
+    cashIgnored: string[],
+  ): Promise<void> {
+    const key = this.loaded;
+    const synced = key ? loadWorkspacePart<boolean>(key, 'engage-desk-synced') : true;
+    if (!synced) {
+      const local = this.data();
+      const known = new Set(waitlist.map((w) => `${w.name}|${w.phone}`));
+      for (const w of local.waitlist) {
+        if (known.has(`${w.name}|${w.phone}`)) continue;
+        const { id: _id, createdAt: _at, ...body } = w;
+        waitlist = [...waitlist, await this.send<WaitlistEntry>('post', '/diet/waitlist', body)];
+      }
+      const names = new Set(branches.map((b) => b.name));
+      for (const b of local.branches) {
+        if (names.has(b.name)) continue;
+        const { id: _id, ...body } = b;
+        branches = [...branches, await this.send<Branch>('post', '/diet/branches', body)];
+      }
+      for (const c of local.cashIgnored) {
+        if (cashIgnored.includes(c)) continue;
+        cashIgnored = (
+          await this.send<{ ignored: string[] }>('put', `/diet/cash-check/${c}`, { ignored: true })
+        ).ignored;
+      }
+      if (key) saveWorkspacePart(key, 'engage-desk-synced', true);
+    }
+    this.update((d) => ({ ...d, waitlist, branches, cashIgnored }));
   }
 
-  setWaitlistStatus(entryId: string, status: WaitlistEntry['status']): void {
-    this.update((d) => ({
-      ...d,
-      waitlist: d.waitlist.map((w) => (w.id === entryId ? { ...w, status } : w)),
-    }));
+  /** Applies a change locally right away, then on the server; reloads if the server refuses. */
+  private async deskCall(apply: () => void, request: () => Promise<void>): Promise<void> {
+    apply();
+    if (!this.remote() || !this.deskRemote()) return;
+    try {
+      await request();
+    } catch {
+      this.error.set('Değişiklik sunucuya kaydedilemedi, liste yenilendi.');
+      await this.reload();
+    }
   }
 
-  removeWaitlist(entryId: string): void {
-    this.update((d) => ({ ...d, waitlist: d.waitlist.filter((w) => w.id !== entryId) }));
+  addWaitlist(entry: Omit<WaitlistEntry, 'id' | 'status' | 'createdAt'>): Promise<void> {
+    const temp: WaitlistEntry = {
+      ...entry,
+      id: id('wl'),
+      status: 'waiting',
+      createdAt: new Date().toISOString(),
+    };
+    return this.deskCall(
+      () => this.update((d) => ({ ...d, waitlist: [...d.waitlist, temp] })),
+      async () => {
+        const saved = await this.send<WaitlistEntry>('post', '/diet/waitlist', entry);
+        this.update((d) => ({
+          ...d,
+          waitlist: d.waitlist.map((w) => (w.id === temp.id ? saved : w)),
+        }));
+      },
+    );
+  }
+
+  setWaitlistStatus(entryId: string, status: WaitlistEntry['status']): Promise<void> {
+    return this.deskCall(
+      () =>
+        this.update((d) => ({
+          ...d,
+          waitlist: d.waitlist.map((w) => (w.id === entryId ? { ...w, status } : w)),
+        })),
+      () => this.send('patch', `/diet/waitlist/${entryId}`, { status }),
+    );
+  }
+
+  removeWaitlist(entryId: string): Promise<void> {
+    return this.deskCall(
+      () => this.update((d) => ({ ...d, waitlist: d.waitlist.filter((w) => w.id !== entryId) })),
+      () => this.send('delete', `/diet/waitlist/${entryId}`),
+    );
   }
 
   /** Waiting entries that fit a freed slot (weekday, then oldest first). */
@@ -775,29 +854,46 @@ export class EngageStore {
       .sort((a, b) => a.createdAt.localeCompare(b.createdAt));
   }
 
-  // ---------- branches (panel-only) ----------
-
-  saveBranch(branch: Omit<Branch, 'id'> & { id?: string }): void {
+  saveBranch(branch: Omit<Branch, 'id'> & { id?: string }): Promise<void> {
     const saved: Branch = { ...branch, id: branch.id ?? id('sube') };
-    this.update((d) => ({
-      ...d,
-      branches: [...d.branches.filter((b) => b.id !== saved.id), saved],
-    }));
+    const { id: branchId, ...body } = branch;
+    return this.deskCall(
+      () =>
+        this.update((d) => ({
+          ...d,
+          branches: [...d.branches.filter((b) => b.id !== saved.id), saved],
+        })),
+      async () => {
+        const server = branchId
+          ? await this.send<Branch>('patch', `/diet/branches/${branchId}`, body)
+          : await this.send<Branch>('post', '/diet/branches', body);
+        this.update((d) => ({
+          ...d,
+          branches: d.branches.map((b) => (b.id === saved.id ? server : b)),
+        }));
+      },
+    );
   }
 
-  removeBranch(branchId: string): void {
-    this.update((d) => ({ ...d, branches: d.branches.filter((b) => b.id !== branchId) }));
+  removeBranch(branchId: string): Promise<void> {
+    return this.deskCall(
+      () => this.update((d) => ({ ...d, branches: d.branches.filter((b) => b.id !== branchId) })),
+      () => this.send('delete', `/diet/branches/${branchId}`),
+    );
   }
 
-  // ---------- cash check (panel-only) ----------
-
-  toggleCashIgnored(consultationId: string): void {
-    this.update((d) => ({
-      ...d,
-      cashIgnored: d.cashIgnored.includes(consultationId)
-        ? d.cashIgnored.filter((x) => x !== consultationId)
-        : [...d.cashIgnored, consultationId],
-    }));
+  toggleCashIgnored(consultationId: string): Promise<void> {
+    const ignored = !this.cashIgnored().includes(consultationId);
+    return this.deskCall(
+      () =>
+        this.update((d) => ({
+          ...d,
+          cashIgnored: ignored
+            ? [...d.cashIgnored, consultationId]
+            : d.cashIgnored.filter((x) => x !== consultationId),
+        })),
+      () => this.send('put', `/diet/cash-check/${consultationId}`, { ignored }),
+    );
   }
 }
 
