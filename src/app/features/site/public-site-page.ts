@@ -1,8 +1,8 @@
+import { isClinicDomain } from '../../core/site/clinic-domain';
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Component, computed, effect, inject, input, signal } from '@angular/core';
 import { Meta, Title } from '@angular/platform-browser';
-import { RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { EngageStore, demoClinicSite, demoPosts } from '../../core/data/engage-store';
 import { CHANNEL_LABELS, ConsultationChannel } from '../../domain/diet.models';
@@ -96,7 +96,7 @@ function errorText(e: unknown, fallback: string): string {
  */
 @Component({
   selector: 'app-public-site-page',
-  imports: [DatePipe, DecimalPipe, RouterLink],
+  imports: [DatePipe, DecimalPipe],
   host: { '[style.--brand]': 'brand()' },
   template: `
     @if (loading()) {
@@ -108,7 +108,7 @@ function errorText(e: unknown, fallback: string): string {
         <div class="space-y-3">
           <h1 class="text-xl font-bold">Sayfa bulunamadı</h1>
           <p class="text-sm text-slate-500">Bu adreste yayında bir klinik sayfası yok.</p>
-          <a routerLink="/" class="odv-btn-secondary">OdivonDiet ana sayfa</a>
+          <a [href]="odivonHome" class="odv-btn-secondary">OdivonDiet ana sayfa</a>
         </div>
       </main>
     } @else {
@@ -949,7 +949,7 @@ function errorText(e: unknown, fallback: string): string {
         <footer
           class="border-t border-slate-200 py-6 text-center text-xs text-slate-500 dark:border-slate-800"
         >
-          © {{ year }} {{ s.title }} · <a routerLink="/" class="underline">OdivonDiet</a> ile
+          © {{ year }} {{ s.title }} · <a [href]="odivonHome" class="underline">OdivonDiet</a> ile
           hazırlandı
         </footer>
       </div>
@@ -960,6 +960,8 @@ export class PublicSitePage {
   readonly slug = input.required<string>();
   /** Set by MainAPI when the visitor comes back from the card payment page. */
   readonly paymentSession = input<string>();
+  /** On a clinic's own domain `/` is the clinic site itself, so link to OdivonDiet by its address. */
+  readonly odivonHome = isClinicDomain() ? 'https://diet.odivon.com' : '/';
 
   private readonly http = inject(HttpClient);
   private readonly engage = inject(EngageStore);

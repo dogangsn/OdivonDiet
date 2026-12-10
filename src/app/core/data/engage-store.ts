@@ -536,7 +536,7 @@ export class EngageStore {
 
   async saveSite(patch: Partial<ClinicSite>): Promise<void> {
     if (this.remote()) {
-      const saved = await this.send<ClinicSite>('put', '/diet/site', patch);
+      const saved = await this.send<ClinicSite>('put', '/diet/site', this.siteBody(patch));
       this.data.update((d) => ({ ...d, site: saved }));
       return;
     }
@@ -550,6 +550,23 @@ export class EngageStore {
       }
       return { ...d, site: next };
     });
+  }
+
+  /**
+   * Only the fields MainAPI accepts (it rejects unknown ones): the panel's copy of the site also
+   * carries server fields (id, timestamps, consentVersion). The domain is sent only when it
+   * changes, so saving keeps working on a server without custom-domain support.
+   */
+  private siteBody(patch: Partial<ClinicSite>): Partial<ClinicSite> {
+    const keys = Object.keys(defaultSite()).filter(
+      (k) => k !== 'consentVersion' && k !== 'customDomain',
+    ) as (keyof ClinicSite)[];
+    const body: Record<string, unknown> = {};
+    for (const k of keys) if (patch[k] !== undefined) body[k] = patch[k];
+    if (patch.customDomain !== undefined && patch.customDomain !== (this.site().customDomain ?? '')) {
+      body['customDomain'] = patch.customDomain;
+    }
+    return body as Partial<ClinicSite>;
   }
 
   async savePost(post: Omit<SitePost, 'id' | 'publishedAt'> & { id?: string }): Promise<void> {

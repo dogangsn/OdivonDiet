@@ -104,6 +104,8 @@ export interface SiteService {
 export interface ClinicSite {
   readonly slug: string;
   readonly enabled: boolean;
+  /** The clinic's own domain (e.g. www.klinikadi.com), '' if none. */
+  readonly customDomain: string;
   readonly title: string;
   readonly tagline: string;
   readonly about: string;
@@ -248,6 +250,7 @@ export function defaultSite(): ClinicSite {
   return {
     slug: '',
     enabled: false,
+    customDomain: '',
     title: '',
     tagline: 'Bilimsel, sürdürülebilir ve size özel beslenme danışmanlığı',
     about: '',

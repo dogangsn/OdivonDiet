@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, linkedSignal, signal } from '@angular/core';
 import { BookingNewClient, EngageStore } from '../../core/data/engage-store';
 import { Notify } from '../../core/notify/notify';
+import { DOMAIN_RE, isClinicDomain, normalizeDomain } from '../../core/site/clinic-domain';
 import { CHANNEL_LABELS, ConsultationChannel, Sex } from '../../domain/diet.models';
 import {
   BOOKING_STATUS_LABELS,
@@ -17,6 +18,7 @@ import {
 } from '../../domain/engage.models';
 import { EmptyState } from '../../shared/ui/empty-state';
 import { PageHeader } from '../../shared/ui/page-header';
+import { CustomDomainCard } from './custom-domain-card';
 import { PaymentKeysCard } from './payment-keys-card';
 
 type Tab = 'settings' | 'bookings' | 'posts' | 'sales' | 'branches';
@@ -80,7 +82,7 @@ export function toSlug(text: string): string {
  */
 @Component({
   selector: 'app-site-page',
-  imports: [PageHeader, EmptyState, DatePipe, DecimalPipe, PaymentKeysCard],
+  imports: [PageHeader, EmptyState, DatePipe, DecimalPipe, PaymentKeysCard, CustomDomainCard],
   template: `
     <div class="animate-fade-up space-y-6">
       <app-page-header
@@ -172,6 +174,26 @@ export function toSlug(text: string): string {
                     >Küçük harf, rakam ve tire; 3-40 karakter.</span
                   >
                 </label>
+                @if (engage.remote()) {
+                  <div class="space-y-2 sm:col-span-2">
+                    <label class="block text-xs font-semibold"
+                      >Kendi alan adınız (isteğe bağlı)
+                      <input
+                        class="odv-input mt-1"
+                        placeholder="www.klinikadi.com"
+                        autocomplete="off"
+                        [value]="draft().customDomain"
+                        (input)="patch({ customDomain: val($event) })"
+                        aria-describedby="domain-hint"
+                      />
+                      <span id="domain-hint" class="mt-1 block font-normal text-slate-500"
+                        >Siteniz /k/ adresinin yanında bu alan adında da açılır. Kaydettikten sonra
+                        DNS adımları aşağıda görünür.</span
+                      >
+                    </label>
+                    <app-custom-domain-card [domain]="engage.site().customDomain" />
+                  </div>
+                }
                 <label class="block text-xs font-semibold"
                   >Diyetisyen adı
                   <input
@@ -1295,6 +1317,11 @@ export class SitePage {
       );
       return;
     }
+    const customDomain = normalizeDomain(d.customDomain ?? '');
+    if (customDomain && (!DOMAIN_RE.test(customDomain) || !isClinicDomain(customDomain))) {
+      this.notify.error('Alan adı geçersiz', 'Örnek: www.klinikadi.com (Odivon adresleri kullanılamaz).');
+      return;
+    }
     const iban = d.iban.replace(/\s/g, '');
     if (d.salesEnabled && iban && !/^TR\d{24}$/.test(iban)) {
       this.notify.error('IBAN geçersiz', 'TR ile başlayan 26 haneli IBAN girin ya da boş bırakın.');
@@ -1305,7 +1332,7 @@ export class SitePage {
       return;
     }
     await this.run(async () => {
-      await this.engage.saveSite(d);
+      await this.engage.saveSite({ ...d, customDomain });
       this.notify.success('Site ayarları kaydedildi');
     });
   }

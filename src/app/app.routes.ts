@@ -2,6 +2,7 @@ import { inject } from '@angular/core';
 import { Router, Routes } from '@angular/router';
 import { landingGuard, roleGuard } from './core/auth/auth.guard';
 import { subscriptionGuard } from './core/billing/subscription.guard';
+import { isClinicDomain } from './core/site/clinic-domain';
 
 export const routes: Routes = [
   {
@@ -14,6 +15,14 @@ export const routes: Routes = [
       const router = inject(Router);
       return router.createUrlTree(['/billing'], { queryParams });
     },
+  },
+  {
+    // A clinic's own domain (www.klinikadi.com) opens straight on that clinic's website.
+    path: '',
+    pathMatch: 'full',
+    canMatch: [() => isClinicDomain()],
+    title: 'Diyetisyen · Online randevu',
+    loadComponent: () => import('./features/site/clinic-domain-page').then((m) => m.ClinicDomainPage),
   },
   {
     path: '',

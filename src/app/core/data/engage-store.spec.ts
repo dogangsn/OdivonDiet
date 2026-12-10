@@ -84,4 +84,28 @@ describe('EngageStore front desk (real account)', () => {
     patch.flush(ok({ ...localEntry, id: 'srv-1', status: 'booked' }));
     await done;
   });
+
+  it('saves the site with only the fields MainAPI accepts', async () => {
+    const store = TestBed.inject(EngageStore);
+    TestBed.tick();
+    answerLoads();
+    await settle();
+    for (const req of http.match(() => true)) req.flush(ok({}));
+    const serverCopy = { ...store.site(), id: 'site', createdAt: now, consentVersion: '3' };
+    const saving = store.saveSite({ ...serverCopy, title: 'Arslan' } as never);
+    const put = http.expectOne({ method: 'PUT', url: `${API}/diet/site` });
+    expect(put.request.body.title).toBe('Arslan');
+    expect(put.request.body.id).toBeUndefined();
+    expect(put.request.body.createdAt).toBeUndefined();
+    expect(put.request.body.consentVersion).toBeUndefined();
+    expect('customDomain' in put.request.body).toBe(false);
+    put.flush(ok({ ...serverCopy, title: 'Arslan' }));
+    await saving;
+
+    const withDomain = store.saveSite({ ...store.site(), customDomain: 'www.arslan.com' });
+    const put2 = http.expectOne({ method: 'PUT', url: `${API}/diet/site` });
+    expect(put2.request.body.customDomain).toBe('www.arslan.com');
+    put2.flush(ok({ ...store.site(), customDomain: 'www.arslan.com' }));
+    await withDomain;
+  });
 });
