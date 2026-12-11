@@ -346,6 +346,16 @@ export class DietStore {
     return created;
   }
 
+  /** Adds many clients at once (Excel/CSV import) with a single save and one activity entry. */
+  importClients(drafts: readonly Omit<Client, 'id' | 'createdAt'>[]): Client[] {
+    if (!drafts.length) return [];
+    const at = new Date().toISOString();
+    const created = drafts.map((d) => ({ ...d, id: newId('c'), createdAt: at }) as Client);
+    this.clients.update((list) => [...created, ...list]);
+    this.log('upload_file', 'positive', 'Danışanlar içe aktarıldı', `${created.length} danışan`);
+    return created;
+  }
+
   setClientStatus(clientId: string, status: ClientStatus): void {
     this.clients.update((list) => list.map((c) => (c.id === clientId ? { ...c, status } : c)));
     const label = {

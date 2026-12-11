@@ -8,13 +8,14 @@ import { PageHeader } from '../../shared/ui/page-header';
 import { ProgressBar } from '../../shared/ui/progress-bar';
 import { toneClass } from '../../shared/ui/tone';
 import { QuickActions } from '../forms/quick-actions';
+import { ClientImportDialog } from './client-import-dialog';
 
 export type ClientsViewMode = 'card' | 'list';
 export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
 
 @Component({
   selector: 'app-clients-page',
-  imports: [PageHeader, Avatar, ProgressBar, EmptyState, DatePipe, DecimalPipe],
+  imports: [PageHeader, Avatar, ProgressBar, EmptyState, DatePipe, DecimalPipe, ClientImportDialog],
   template: `
     <div class="animate-fade-up space-y-6">
       <app-page-header
@@ -22,10 +23,14 @@ export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
         title="Danışanlar"
         description="Profil, hedef ve ilerleme bilgilerine tek bakışta ulaşın."
       >
+        <button actions type="button" class="odv-btn-secondary" (click)="importOpen.set(true)">
+          <span class="material-symbols-rounded !text-lg">upload_file</span>Excel'den aktar
+        </button>
         <button actions type="button" class="odv-btn-primary" (click)="qa.open('client-new')">
           <span class="material-symbols-rounded !text-lg">person_add</span>Yeni danışan
         </button>
       </app-page-header>
+      <app-client-import-dialog [open]="importOpen()" (closed)="importOpen.set(false)" />
 
       <div class="odv-card flex flex-col gap-3 p-3 lg:flex-row lg:items-center">
         <label class="relative flex-1">
@@ -364,6 +369,9 @@ export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
             <button type="button" class="odv-btn-primary" (click)="qa.open('client-new')">
               Yeni danışan
             </button>
+            <button type="button" class="odv-btn-secondary" (click)="importOpen.set(true)">
+              Excel'den aktar
+            </button>
           </app-empty-state>
         </div>
       }
@@ -373,6 +381,7 @@ export const CLIENTS_VIEW_MODE_KEY = 'odivon:clients-view-mode';
 export class ClientsPage {
   readonly store = inject(DietStore);
   readonly qa = inject(QuickActions);
+  readonly importOpen = signal(false);
   /** Pre-fills the search box, e.g. from the top-bar search (`/clients?q=`). */
   readonly q = input<string | undefined>('');
   readonly programLabels = PROGRAM_LABELS;

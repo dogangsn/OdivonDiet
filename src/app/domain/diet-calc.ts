@@ -25,6 +25,8 @@ export function ageFrom(birthDate: string, today = new Date()): number {
 }
 
 export function bmi(weightKg: number, heightCm: number): number {
+  // Imported clients may have no height/weight yet.
+  if (!(heightCm > 0) || !(weightKg > 0)) return 0;
   const meters = heightCm / 100;
   return round1(weightKg / (meters * meters));
 }
@@ -687,6 +689,7 @@ export function macroGrams(kcal: number, proteinPct: number, carbPct: number, fa
 
 /** Share of the way from start to target, clamped to 0–100. */
 export function goalProgress(start: number, current: number, target: number): number {
+  if (!(start > 0) || !(target > 0)) return 0;
   if (start === target) return 100;
   const pct = ((start - current) / (start - target)) * 100;
   return Math.max(0, Math.min(100, Math.round(pct)));
