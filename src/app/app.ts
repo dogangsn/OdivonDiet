@@ -5,11 +5,12 @@ import { SeoService } from './core/seo/seo';
 import { ThemeStore } from './core/theme/theme-store';
 import { VersionStore } from './core/version/version-store';
 import { ConfirmHost } from './shared/ui/confirm-host';
+import { CookieBanner } from './shared/ui/cookie-banner';
 import { UpdatePrompt } from './shared/ui/update-prompt';
 
 @Component({
   selector: 'app-root',
-  imports: [RouterOutlet, NgxSonnerToaster, ConfirmHost, UpdatePrompt],
+  imports: [RouterOutlet, NgxSonnerToaster, ConfirmHost, UpdatePrompt, CookieBanner],
   template: `
     <router-outlet />
     <ngx-sonner-toaster
@@ -23,6 +24,7 @@ import { UpdatePrompt } from './shared/ui/update-prompt';
     />
     <odv-confirm-host />
     <odv-update-prompt />
+    <odv-cookie-banner />
   `,
 })
 export class App {

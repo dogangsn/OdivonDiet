@@ -1,7 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
-import { ActivatedRoute, Router } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { recordLegalAcceptance } from '../legal/legal-acceptance';
 import { AuthStore } from '../../core/auth/auth-store';
 import { PaymentError, PaymentGateway } from '../../core/billing/payment-gateway';
 import { SubscriptionStore } from '../../core/billing/subscription-store';
@@ -28,11 +29,13 @@ interface Checkout {
   readonly busy: boolean;
   readonly error: string | null;
   readonly iframeUrl: SafeResourceUrl | null;
+  /** Distance-sales contract and pre-information accepted. */
+  readonly agreed: boolean;
 }
 
 @Component({
   selector: 'app-billing-page',
-  imports: [PageHeader, DatePipe, DecimalPipe],
+  imports: [PageHeader, DatePipe, DecimalPipe, RouterLink],
   template: `
     <div class="animate-fade-up space-y-6">
       <app-page-header
@@ -494,6 +497,19 @@ interface Checkout {
                   (input)="setField('address', $event)"
                 ></textarea>
               </label>
+              <label class="flex items-start gap-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                <input
+                  type="checkbox"
+                  class="mt-0.5 size-4 shrink-0 accent-violet-600"
+                  name="agreed"
+                  [checked]="c.agreed"
+                  (change)="setAgreed($event)"
+                />
+                <span>
+                  <a routerLink="/yasal/mesafeli-satis" target="_blank" class="font-semibold text-violet-700 underline dark:text-violet-300">Mesafeli Satış Sözleşmesi ve Ön Bilgilendirme</a>’yi
+                  okudum, onaylıyorum. Hizmetin ödemeyle birlikte anında başladığını biliyorum.
+                </span>
+              </label>
               @if (c.error) {
                 <p
                   role="alert"
@@ -580,6 +596,11 @@ export class BillingPage {
     this.checkout.update((c) => (c ? { ...c, [field]: value, error: null } : c));
   }
 
+  setAgreed(event: Event): void {
+    const agreed = (event.target as HTMLInputElement).checked;
+    this.checkout.update((c) => (c ? { ...c, agreed, error: null } : c));
+  }
+
   closeCheckout(): void {
     this.checkout.set(null);
   }
@@ -593,6 +614,11 @@ export class BillingPage {
       this.checkout.set({ ...c, error: 'Tüm alanları doldurun; telefon en az 10 haneli olmalı.' });
       return;
     }
+    if (!c.agreed) {
+      this.checkout.set({ ...c, error: 'Ödemeye geçmek için Mesafeli Satış Sözleşmesi’ni onaylayın.' });
+      return;
+    }
+    recordLegalAcceptance(c.email, 'purchase');
     this.checkout.set({ ...c, busy: true, error: null });
     try {
       const session = await this.payments.start(c.plan.id, c.cycle, {
@@ -698,6 +724,7 @@ export class BillingPage {
         busy: false,
         error: null,
         iframeUrl: null,
+        agreed: false,
       });
       return;
     }

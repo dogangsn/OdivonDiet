@@ -2,6 +2,7 @@ import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { email, FormField, form, minLength, required, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
+import { recordLegalAcceptance } from '../legal/legal-acceptance';
 import {
   AuthStore,
   EmailNotVerifiedError,
@@ -688,6 +689,26 @@ const MEMBER_PROFILES: readonly DemoMemberProfile[] = [
                   }
                 </label>
 
+                @if (isRegister) {
+                  <label class="flex items-start gap-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                    <input
+                      type="checkbox"
+                      class="mt-0.5 size-4 shrink-0 accent-violet-600"
+                      name="acceptTerms"
+                      [checked]="acceptTerms()"
+                      (change)="acceptTerms.set($any($event.target).checked)"
+                    />
+                    <span>
+                      <a routerLink="/yasal/kullanim-sartlari" target="_blank" class="font-semibold text-violet-700 underline dark:text-violet-300">Kullanım Şartları</a>’nı
+                      ve
+                      <a routerLink="/yasal/veri-isleme" target="_blank" class="font-semibold text-violet-700 underline dark:text-violet-300">Veri İşleme Sözleşmesi</a>’ni
+                      kabul ediyorum;
+                      <a routerLink="/yasal/kvkk-aydinlatma" target="_blank" class="font-semibold text-violet-700 underline dark:text-violet-300">KVKK Aydınlatma Metni</a>’ni
+                      okudum.
+                    </span>
+                  </label>
+                }
+
                 @if (error()) {
                   <div
                     role="alert"
@@ -774,6 +795,7 @@ export class AuthPage {
   readonly showPassword = signal(false);
   readonly busy = signal(false);
   readonly error = signal('');
+  readonly acceptTerms = signal(false);
 
   readonly specialistProfiles = SPECIALIST_PROFILES;
   readonly memberProfiles = MEMBER_PROFILES;
@@ -907,6 +929,10 @@ export class AuthPage {
 
   onSubmit(event: Event): void {
     event.preventDefault();
+    if (this.isRegister && !this.acceptTerms()) {
+      this.error.set('Devam etmek için Kullanım Şartları ve Veri İşleme Sözleşmesi’ni kabul edin.');
+      return;
+    }
     submit(this.authForm, async () => {
       this.busy.set(true);
       this.error.set('');
@@ -925,6 +951,7 @@ export class AuthPage {
             this.licenseNo().trim(),
             this.workspaceMode(),
           );
+          recordLegalAcceptance(value.email);
         } else if (this.isMember) {
           await this.auth.signInMember(value.email, value.password);
         } else {

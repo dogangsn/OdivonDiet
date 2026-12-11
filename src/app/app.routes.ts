@@ -60,6 +60,16 @@ export const routes: Routes = [
     loadComponent: () => import('./features/site/public-site-page').then((m) => m.PublicSitePage),
   },
   {
+    path: 'yasal',
+    title: 'Yasal metinler · OdivonDiet',
+    loadComponent: () => import('./features/legal/legal-page').then((m) => m.LegalPage),
+  },
+  {
+    path: 'yasal/:doc',
+    title: 'Yasal metinler · OdivonDiet',
+    loadComponent: () => import('./features/legal/legal-page').then((m) => m.LegalPage),
+  },
+  {
     path: 'login',
     title: 'Diyetisyen girişi · OdivonDiet',
     loadComponent: () => import('./features/auth/auth-page').then((m) => m.AuthPage),

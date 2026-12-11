@@ -14,8 +14,9 @@ const PRESERVED_KEYS = [
   'odivon:leads',
   'odivon:clients-view-mode',
   'odivon:finance',
+  'odivon:cookie-consent',
 ];
-const PRESERVED_PREFIXES = ['odivon:sub:', 'odivon:ws:'];
+const PRESERVED_PREFIXES = ['odivon:sub:', 'odivon:ws:', 'odivon:legal:'];
 
 /** Bu domaine ait tüm çerezleri (path ve domain varyasyonlarıyla) siler. */
 export function clearCookies(doc: Document = document): void {

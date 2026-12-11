@@ -21,6 +21,14 @@ const INDEXABLE: Record<string, string> = {
     'OdivonDiet hesabınızı oluşturun, 14 gün boyunca Profesyonel paketi ücretsiz kullanın.',
   '/login': 'OdivonDiet diyetisyen paneline giriş yapın.',
   '/portal/login': 'OdivonDiet danışan portalına giriş yapın; planınızı, ölçümlerinizi ve mesajlarınızı görün.',
+  '/yasal': 'OdivonDiet yasal metinleri: KVKK aydınlatma metni, gizlilik, çerez politikası, kullanım şartları ve mesafeli satış sözleşmesi.',
+  '/yasal/kvkk-aydinlatma': 'OdivonDiet KVKK aydınlatma metni: hangi kişisel verileri, hangi amaçla işlediğimiz ve haklarınız.',
+  '/yasal/gizlilik': 'OdivonDiet gizlilik politikası: danışan verilerinizi nasıl koruduğumuz.',
+  '/yasal/cerez': 'OdivonDiet çerez politikası ve çerez tercihleri.',
+  '/yasal/kullanim-sartlari': 'OdivonDiet kullanım şartları: hesap, abonelik, sorumluluklar ve fesih.',
+  '/yasal/mesafeli-satis': 'OdivonDiet mesafeli satış sözleşmesi, ön bilgilendirme, iptal ve iade koşulları.',
+  '/yasal/veri-isleme': 'Diyetisyen ile OdivonDiet arasında danışan verilerine ilişkin veri işleme sözleşmesi.',
+  '/yasal/danisan-acik-riza': 'Diyetisyenler için danışan sağlık verisi açık rıza metni örneği.',
 };
 
 /** Keeps description, canonical, Open Graph URL/title and robots in sync with the current route. */

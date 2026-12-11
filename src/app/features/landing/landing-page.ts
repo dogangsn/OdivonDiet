@@ -19,6 +19,7 @@ import {
 } from '../../domain/diet-calc';
 import { ActivityLevel, ProgramType, Sex } from '../../domain/diet.models';
 import { PRODUCT } from '../../domain/product-manifest';
+import { openCookiePreferences } from '../../shared/ui/cookie-banner';
 import { VersionBadge } from '../../shared/ui/version-badge';
 
 type ScreenId = 'overview' | 'plans' | 'clinical' | 'calendar' | 'portal';
@@ -1406,6 +1407,16 @@ const MANAGEMENT_MODULES: readonly ModuleFeature[] = [
             </button>
           </div>
         </div>
+        <div
+          class="mx-auto mt-6 flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 sm:justify-start sm:px-6 lg:px-8"
+        >
+          <a routerLink="/yasal/kvkk-aydinlatma" class="hover:text-violet-600">KVKK Aydınlatma Metni</a>
+          <a routerLink="/yasal/gizlilik" class="hover:text-violet-600">Gizlilik</a>
+          <a routerLink="/yasal/kullanim-sartlari" class="hover:text-violet-600">Kullanım Şartları</a>
+          <a routerLink="/yasal/mesafeli-satis" class="hover:text-violet-600">Mesafeli Satış ve İade</a>
+          <a routerLink="/yasal/cerez" class="hover:text-violet-600">Çerez Politikası</a>
+          <button type="button" (click)="cookiePrefs()" class="hover:text-violet-600">Çerez tercihleri</button>
+        </div>
       </footer>
     </div>
   `,
@@ -1470,6 +1481,10 @@ export class LandingPage {
       ideal,
     };
   });
+
+  cookiePrefs(): void {
+    openCookiePreferences();
+  }
 
   async launchDietitianDemo(): Promise<void> {
     this.auth.continueDemo();
