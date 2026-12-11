@@ -3,6 +3,7 @@ import { FormsModule } from '@angular/forms';
 import { email, FormField, form, minLength, required, submit } from '@angular/forms/signals';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { recordLegalAcceptance } from '../legal/legal-acceptance';
+import { capturePendingRef, pendingRef } from '../../core/billing/referral-store';
 import {
   AuthStore,
   EmailNotVerifiedError,
@@ -512,6 +513,14 @@ const MEMBER_PROFILES: readonly DemoMemberProfile[] = [
                       : 'Diyetisyen Klinik Çalışma Alanı'
                 }}
               </h2>
+              @if (isRegister && refCode()) {
+                <div
+                  class="mt-3 flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-xs font-semibold text-emerald-800 dark:border-emerald-900 dark:bg-emerald-950/40 dark:text-emerald-200"
+                >
+                  <span class="material-symbols-rounded !text-base" aria-hidden="true">redeem</span>
+                  Bir meslektaşınızın davetiyle geldiniz: deneme süreniz 14 yerine 30 gün.
+                </div>
+              }
               <p class="mt-1.5 text-sm leading-6 text-slate-500 dark:text-slate-400">
                 {{
                   isRegister
@@ -796,6 +805,8 @@ export class AuthPage {
   readonly busy = signal(false);
   readonly error = signal('');
   readonly acceptTerms = signal(false);
+  /** Came from a colleague's referral link: 30-day trial instead of 14. */
+  readonly refCode = signal('');
 
   readonly specialistProfiles = SPECIALIST_PROFILES;
   readonly memberProfiles = MEMBER_PROFILES;
@@ -825,6 +836,7 @@ export class AuthPage {
 
   constructor() {
     const params = this.route.snapshot.queryParamMap;
+    if (this.isRegister) this.refCode.set(capturePendingRef(params.get('ref')) || pendingRef());
     if (this.isMember) {
       const preEmail = params.get('email')?.trim() ?? '';
       const preCode = params.get('code')?.trim() ?? '';

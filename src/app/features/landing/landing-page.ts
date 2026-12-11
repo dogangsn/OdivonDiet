@@ -21,6 +21,7 @@ import { ActivityLevel, ProgramType, Sex } from '../../domain/diet.models';
 import { PRODUCT } from '../../domain/product-manifest';
 import { openCookiePreferences } from '../../shared/ui/cookie-banner';
 import { VersionBadge } from '../../shared/ui/version-badge';
+import { DemoRequestSection, PricingSection } from './sales-sections';
 
 type ScreenId = 'overview' | 'plans' | 'clinical' | 'calendar' | 'portal';
 
@@ -202,7 +203,7 @@ const MANAGEMENT_MODULES: readonly ModuleFeature[] = [
 
 @Component({
   selector: 'app-landing-page',
-  imports: [RouterLink, FormsModule, VersionBadge],
+  imports: [RouterLink, FormsModule, VersionBadge, PricingSection, DemoRequestSection],
   template: `
     <div
       class="min-h-screen bg-slate-50 text-slate-900 selection:bg-violet-600 selection:text-white dark:bg-[#070b16] dark:text-white"
@@ -255,6 +256,12 @@ const MANAGEMENT_MODULES: readonly ModuleFeature[] = [
               href="#karsilastirma"
               class="transition hover:text-violet-600 dark:hover:text-violet-400"
               >Neden OdivonDiet?</a
+            >
+            <a href="#fiyatlar" class="transition hover:text-violet-600 dark:hover:text-violet-400"
+              >Fiyatlar</a
+            >
+            <a href="#demo" class="transition hover:text-violet-600 dark:hover:text-violet-400"
+              >Demo isteyin</a
             >
           </nav>
 
@@ -1338,7 +1345,10 @@ const MANAGEMENT_MODULES: readonly ModuleFeature[] = [
           </div>
         </section>
 
-        <!-- ALT BAŞLANGIÇ ÇAĞRISI (FİYAT VEYA SABİT PAKET OLMADAN) -->
+        <app-pricing-section />
+        <app-demo-request />
+
+        <!-- ALT BAŞLANGIÇ ÇAĞRISI -->
         <section class="py-16 lg:py-20">
           <div class="mx-auto max-w-5xl px-4 sm:px-6 lg:px-8">
             <div

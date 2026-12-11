@@ -15,6 +15,7 @@ const PRESERVED_KEYS = [
   'odivon:clients-view-mode',
   'odivon:finance',
   'odivon:cookie-consent',
+  'odivon:pending-ref',
 ];
 const PRESERVED_PREFIXES = ['odivon:sub:', 'odivon:ws:', 'odivon:legal:'];
 

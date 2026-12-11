@@ -2,6 +2,8 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthStore } from '../core/auth/auth-store';
 import { PinLength, ScreenLockStore } from '../core/auth/screen-lock.store';
+import { ReferralStore } from '../core/billing/referral-store';
+import { Notify } from '../core/notify/notify';
 import { SubscriptionStore } from '../core/billing/subscription-store';
 import { DietStore } from '../core/data/diet-store';
 import { EngageStore } from '../core/data/engage-store';
@@ -693,6 +695,8 @@ export class AppShell {
   private readonly portal = inject(PortalStore);
   private readonly engage = inject(EngageStore);
   private readonly router = inject(Router);
+  private readonly referrals = inject(ReferralStore);
+  private readonly notify = inject(Notify);
   private readonly navStorageKey = 'odivon:nav-collapsed';
   readonly mobileOpen = signal(false);
   readonly paletteOpen = signal(false);
@@ -757,6 +761,14 @@ export class AppShell {
 
   constructor() {
     this.i18n.setLanguage(this.i18n.currentLang());
+    void this.referrals.claimPending().then((claimed) => {
+      if (claimed) {
+        this.notify.success(
+          'Davetiniz işlendi',
+          'Meslektaşınızın davetiyle deneme süreniz 30 güne uzatıldı.',
+        );
+      }
+    });
   }
 
   badge(path: string): number {

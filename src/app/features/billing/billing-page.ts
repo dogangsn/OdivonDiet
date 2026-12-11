@@ -3,6 +3,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { DomSanitizer, SafeResourceUrl } from '@angular/platform-browser';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { recordLegalAcceptance } from '../legal/legal-acceptance';
+import { ReferralCard } from './referral-card';
 import { AuthStore } from '../../core/auth/auth-store';
 import { PaymentError, PaymentGateway } from '../../core/billing/payment-gateway';
 import { SubscriptionStore } from '../../core/billing/subscription-store';
@@ -35,7 +36,7 @@ interface Checkout {
 
 @Component({
   selector: 'app-billing-page',
-  imports: [PageHeader, DatePipe, DecimalPipe, RouterLink],
+  imports: [PageHeader, DatePipe, DecimalPipe, RouterLink, ReferralCard],
   template: `
     <div class="animate-fade-up space-y-6">
       <app-page-header
@@ -303,6 +304,10 @@ interface Checkout {
             </div>
           </div>
         </section>
+      }
+
+      @if (!subs.isSample()) {
+        <app-referral-card />
       }
 
       <section aria-labelledby="plans-title" class="space-y-4">
