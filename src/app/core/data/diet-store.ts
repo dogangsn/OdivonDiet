@@ -31,6 +31,7 @@ import {
 } from '../../domain/diet.models';
 import { AuthStore } from '../auth/auth-store';
 import { createSeed, SEED_FOODS } from './diet-seed';
+import { onFocusAndInterval, RemoteWorkspaceSync, SyncData, SyncKeys } from './remote-sync';
 import {
   SAMPLE_WORKSPACE,
   loadWorkspacePart,
@@ -64,6 +65,59 @@ export function emptyDietData(): DietData {
     medications: [],
     supplements: [],
     glp1Profiles: [],
+  };
+}
+
+/** Activity entries kept (the server returns the same number). */
+const ACTIVITY_LIMIT = 200;
+
+const byId = (record: Record<string, unknown>) => String(record['id'] ?? '');
+
+/** Record keys of the collections synced with MainAPI `/diet/workspace`. */
+export const DIET_SYNC_KEYS: SyncKeys = {
+  clients: byId,
+  measurements: byId,
+  plans: byId,
+  consultations: byId,
+  labs: byId,
+  medications: byId,
+  supplements: byId,
+  glp1Profiles: (record) => String(record['clientId'] ?? ''),
+  foods: byId,
+  activity: byId,
+};
+
+const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+
+/**
+ * MainAPI `/diet/workspace` → store data. Fields hidden from staff without clinical access get
+ * empty values; built-in foods are merged with the clinic's own and edited ones.
+ */
+export function dietDataFromServer(remote: Record<string, unknown>): DietData {
+  const removed = new Set(list<string>(remote['removedFoodIds']));
+  const ownFoods = list<FoodItem>(remote['foods']);
+  const ownIds = new Set(ownFoods.map((f) => f.id));
+  const seed = SEED_FOODS.filter((f) => !ownIds.has(f.id) && !removed.has(f.id));
+  const customFirst = [...ownFoods.filter((f) => f.isCustom), ...ownFoods.filter((f) => !f.isCustom)];
+  return {
+    clients: list<Client>(remote['clients']).map((c) => ({
+      ...c,
+      email: c.email ?? '',
+      phone: c.phone ?? '',
+      birthDate: c.birthDate ?? '',
+      conditions: c.conditions ?? [],
+      allergies: c.allergies ?? [],
+      consentAt: c.consentAt ?? null,
+    })),
+    measurements: list<Measurement>(remote['measurements']),
+    plans: list<MealPlan>(remote['plans']).map((p) => ({ ...p, meals: p.meals ?? [] })),
+    consultations: list<Consultation>(remote['consultations']),
+    activity: list<ActivityEntry>(remote['activity']).slice(0, ACTIVITY_LIMIT),
+    foods: [...customFirst, ...seed],
+    labs: list<LabPanel>(remote['labs']),
+    medications: list<MedicationEntry>(remote['medications']),
+    supplements: list<SupplementProtocolItem>(remote['supplements']),
+    glp1Profiles: list<Glp1BariatricProfile>(remote['glp1Profiles']),
   };
 }
 
@@ -111,7 +165,8 @@ export class DietStore {
   readonly workspace = computed(() => workspaceKeyFor(this.auth.session()));
   readonly syncStatus = signal<'idle' | 'syncing' | 'synced' | 'offline'>('idle');
   private loadedWorkspace: string | null = null;
-  private hydratingFromRemote = false;
+  private remote: RemoteWorkspaceSync<DietData & SyncData> | null = null;
+  private stopPolling: (() => void) | null = null;
   readonly clients = signal<Client[]>([]);
   readonly measurements = signal<Measurement[]>([]);
   readonly plans = signal<MealPlan[]>([]);
@@ -132,24 +187,11 @@ export class DietStore {
       untracked(() => this.useWorkspace(key));
     });
     effect(() => {
-      const data: DietData = {
-        clients: this.clients(),
-        measurements: this.measurements(),
-        plans: this.plans(),
-        consultations: this.consultations(),
-        activity: this.activity(),
-        foods: this.foods(),
-        labs: this.labs(),
-        medications: this.medications(),
-        supplements: this.supplements(),
-        glp1Profiles: this.glp1Profiles(),
-      };
+      const data = this.snapshot();
       const key = this.loadedWorkspace;
       if (key) {
         saveWorkspacePart(key, 'diet', data);
-        if (!this.hydratingFromRemote) {
-          this.pushRemoteWorkspace(key, data);
-        }
+        this.remote?.schedulePush();
       }
     });
   }
@@ -163,7 +205,10 @@ export class DietStore {
         ? createSeed(new Date())
         : (loadWorkspacePart<DietData>(key, 'diet') ?? emptyDietData());
     this.applyDietData(data);
-    this.pullRemoteWorkspace(key);
+    const target = this.syncTarget(key);
+    if (target) this.remoteSync()?.start(target);
+    else this.remote?.start(null);
+    if (!target) this.syncStatus.set('idle');
   }
 
   private applyDietData(data: DietData): void {
@@ -180,36 +225,55 @@ export class DietStore {
     this.glp1Profiles.set(data.glp1Profiles ?? []);
   }
 
-  private pullRemoteWorkspace(key: string): void {
+  /** Real (Firebase) staff sessions read and write MainAPI; demo and member sessions stay local. */
+  private syncTarget(key: string): string | null {
     const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
-    this.syncStatus.set('syncing');
-    this.http.get<DietData>(`${environment.apiBaseUrl}/diet/workspace`).subscribe({
-      next: (remote) => {
-        if (!remote || this.loadedWorkspace !== key) return;
-        this.hydratingFromRemote = true;
-        try {
-          this.applyDietData(remote);
-          saveWorkspacePart(key, 'diet', remote);
-          this.syncStatus.set('synced');
-        } finally {
-          this.hydratingFromRemote = false;
-        }
-      },
-      error: () => {
-        this.syncStatus.set('offline');
-      },
-    });
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return null;
+    return key;
   }
 
-  private pushRemoteWorkspace(key: string, data: DietData): void {
-    const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
-    this.syncStatus.set('syncing');
-    this.http.put(`${environment.apiBaseUrl}/diet/workspace`, data).subscribe({
-      next: () => this.syncStatus.set('synced'),
-      error: () => this.syncStatus.set('offline'),
+  private remoteSync(): RemoteWorkspaceSync<DietData & SyncData> | null {
+    if (!this.http) return null;
+    this.remote ??= new RemoteWorkspaceSync<DietData & SyncData>({
+      http: this.http,
+      part: 'diet',
+      keys: DIET_SYNC_KEYS,
+      readUrl: () => `${environment.apiBaseUrl}/diet/workspace`,
+      writeUrl: `${environment.apiBaseUrl}/diet/workspace/changes`,
+      fromServer: (remote) => dietDataFromServer(remote) as DietData & SyncData,
+      current: () => this.snapshot() as DietData & SyncData,
+      hydrate: (data) => {
+        this.applyDietData(data);
+        if (this.loadedWorkspace) saveWorkspacePart(this.loadedWorkspace, 'diet', data);
+      },
+      onStatus: (status) => this.syncStatus.set(status),
     });
+    if (!this.stopPolling && typeof window !== 'undefined') {
+      this.stopPolling = onFocusAndInterval(() => {
+        if (this.remote?.active) void this.remote.pull();
+      }, 3 * 60_000);
+    }
+    return this.remote;
+  }
+
+  /** Reads the latest records from MainAPI now (e.g. after the mobile app changed something). */
+  refresh(): Promise<void> {
+    return this.remote?.active ? this.remote.pull() : Promise.resolve();
+  }
+
+  private snapshot(): DietData {
+    return {
+      clients: this.clients(),
+      measurements: this.measurements(),
+      plans: this.plans(),
+      consultations: this.consultations(),
+      activity: this.activity(),
+      foods: this.foods(),
+      labs: this.labs(),
+      medications: this.medications(),
+      supplements: this.supplements(),
+      glp1Profiles: this.glp1Profiles(),
+    };
   }
 
   readonly clientViews = computed<ClientView[]>(() => {
@@ -554,7 +618,7 @@ export class DietStore {
   log(icon: string, tone: Tone, title: string, detail: string): void {
     this.activity.update((list) => [
       { id: newId('a'), at: new Date().toISOString(), icon, tone, title, detail },
-      ...list,
+      ...list.slice(0, ACTIVITY_LIMIT - 1),
     ]);
   }
 }

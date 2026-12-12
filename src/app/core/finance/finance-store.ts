@@ -5,6 +5,7 @@ import { isoDate } from '../../domain/diet-calc';
 import { Client } from '../../domain/diet.models';
 import { AuthStore } from '../auth/auth-store';
 import { DietStore } from '../data/diet-store';
+import { unwrap } from '../data/remote-sync';
 import {
   SAMPLE_WORKSPACE,
   loadWorkspacePart,
@@ -965,13 +966,20 @@ export class FinanceStore {
       return;
     }
     this.http
-      .get<FinancePersistedState>(`${environment.apiBaseUrl}/diet/finance/workspace`)
+      .get<unknown>(`${environment.apiBaseUrl}/diet/workspace/finance`)
       .subscribe({
-        next: (remote) => {
-          if (!remote || this.loadedWorkspace !== key) return;
+        next: (response) => {
+          if (this.loadedWorkspace !== key) return;
+          const remote = unwrap<FinancePersistedState | null>(response);
+          // Nothing on the server yet: this browser's records become the clinic's records.
+          if (!remote) {
+            this.pushRemoteFinance(key, untracked(this.state));
+            return;
+          }
           this.hydratingFromRemote = true;
           try {
             const nextState: FinancePersistedState = {
+              ...remote,
               payments: Array.isArray(remote.payments) ? remote.payments : [],
               expenses: Array.isArray(remote.expenses) ? remote.expenses : [],
             };
@@ -990,7 +998,7 @@ export class FinanceStore {
     if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) {
       return;
     }
-    this.http.put(`${environment.apiBaseUrl}/diet/finance/workspace`, data).subscribe({
+    this.http.put(`${environment.apiBaseUrl}/diet/workspace/finance`, data).subscribe({
       error: () => {},
     });
   }

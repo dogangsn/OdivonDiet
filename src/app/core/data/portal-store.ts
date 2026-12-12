@@ -25,6 +25,7 @@ import {
 } from '../../domain/portal.models';
 import { DietStore } from './diet-store';
 import { createPortalSeed } from './portal-seed';
+import { onFocusAndInterval, RemoteWorkspaceSync, SyncData, SyncKeys } from './remote-sync';
 import { SAMPLE_WORKSPACE, loadWorkspacePart, saveWorkspacePart } from './workspace';
 
 export interface PortalData {
@@ -34,6 +35,14 @@ export interface PortalData {
   readonly requests: MemberRequest[];
   readonly readMarkers: ReadMarker[];
 }
+
+/** Record keys of the collections synced with MainAPI `/diet/workspace/portal` (logins are not). */
+export const PORTAL_SYNC_KEYS: SyncKeys = {
+  messages: (record) => String(record['id'] ?? ''),
+  tasks: (record) => String(record['id'] ?? ''),
+  requests: (record) => String(record['id'] ?? ''),
+  readMarkers: (record) => String(record['clientId'] ?? ''),
+};
 
 export function emptyPortalData(): PortalData {
   return { access: [], messages: [], tasks: [], requests: [], readMarkers: [] };
@@ -97,6 +106,10 @@ export class PortalStore {
   readonly realtime = inject(RealtimeSocketService);
   private readonly http = inject(HttpClient, { optional: true });
   private loadedWorkspace: string | null = null;
+  private remote: RemoteWorkspaceSync<PortalData & SyncData> | null = null;
+  private stopPolling: (() => void) | null = null;
+  /** Server time of the last read, for reading only newer conversations next time. */
+  private serverTime: string | null = null;
   private hydratingFromRemote = false;
   readonly access = signal<PortalAccess[]>([]);
   readonly messages = signal<Message[]>([]);
@@ -112,19 +125,11 @@ export class PortalStore {
       untracked(() => this.useWorkspace(key));
     });
     effect(() => {
-      const data: PortalData = {
-        access: this.access(),
-        messages: this.messages(),
-        tasks: this.tasks(),
-        requests: this.requests(),
-        readMarkers: this.readMarkers(),
-      };
+      const data = this.snapshot();
       const key = this.loadedWorkspace;
       if (key) {
         saveWorkspacePart(key, 'portal', data);
-        if (!this.hydratingFromRemote) {
-          this.pushRemotePortal(key, data);
-        }
+        this.remote?.schedulePush();
       }
     });
   }
@@ -139,7 +144,10 @@ export class PortalStore {
         ? createPortalSeed(new Date())
         : (loadWorkspacePart<PortalData>(key, 'portal') ?? emptyPortalData());
     this.applyPortalData(data);
-    this.pullRemotePortal(key);
+    this.serverTime = null;
+    const target = this.syncTarget(key);
+    if (target) this.remoteSync()?.start(target);
+    else this.remote?.start(null);
   }
 
   private applyPortalData(data: PortalData): void {
@@ -151,34 +159,82 @@ export class PortalStore {
     this.readMarkers.set(data.readMarkers ?? empty.readMarkers);
   }
 
-  private pullRemotePortal(key: string): void {
+  /** Real (Firebase) staff sessions read and write MainAPI; demo and member sessions stay local. */
+  private syncTarget(key: string): string | null {
     const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
-    this.http.get<PortalData>(`${environment.apiBaseUrl}/diet/portal/workspace`).subscribe({
-      next: (remote) => {
-        if (!remote || this.loadedWorkspace !== key) return;
-        this.hydratingFromRemote = true;
-        try {
-          this.applyPortalData(remote);
-          saveWorkspacePart(key, 'portal', remote);
-        } finally {
-          this.hydratingFromRemote = false;
-        }
-      },
-      error: () => {
-        // Offline / local fallback remains active
-      },
-    });
+    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return null;
+    return key;
   }
 
-  private pushRemotePortal(key: string, data: PortalData): void {
-    const session = untracked(this.auth.session);
-    if (!this.http || !session || session.demo || session.role === 'member' || key === SAMPLE_WORKSPACE) return;
-    this.http.put(`${environment.apiBaseUrl}/diet/portal/workspace`, data).subscribe({
-      error: () => {
-        // Local storage already saved
+  private remoteSync(): RemoteWorkspaceSync<PortalData & SyncData> | null {
+    if (!this.http) return null;
+    this.remote ??= new RemoteWorkspaceSync<PortalData & SyncData>({
+      http: this.http,
+      part: 'portal',
+      keys: PORTAL_SYNC_KEYS,
+      // After the first full read, only conversations with new messages are fetched.
+      readUrl: () =>
+        `${environment.apiBaseUrl}/diet/workspace/portal${
+          this.serverTime ? `?since=${encodeURIComponent(this.serverTime)}` : ''
+        }`,
+      writeUrl: `${environment.apiBaseUrl}/diet/workspace/portal/changes`,
+      fromServer: (remote) => this.fromServer(remote, null),
+      mergePartial: (base, remote) => this.fromServer(remote, base),
+      isPartial: (remote) => remote['partial'] === true,
+      current: () => this.snapshot() as PortalData & SyncData,
+      hydrate: (data) => {
+        this.applyPortalData(data);
+        if (this.loadedWorkspace) saveWorkspacePart(this.loadedWorkspace, 'portal', data);
       },
     });
+    if (!this.stopPolling && typeof window !== 'undefined') {
+      this.stopPolling = onFocusAndInterval(() => {
+        if (this.remote?.active) void this.remote.pull();
+      }, 45_000);
+    }
+    return this.remote;
+  }
+
+  /** Reads new messages, tasks and requests from MainAPI now. */
+  refresh(): Promise<void> {
+    return this.remote?.active ? this.remote.pull() : Promise.resolve();
+  }
+
+  private fromServer(remote: Record<string, unknown>, base: PortalData | null): PortalData & SyncData {
+    const list = <T>(value: unknown): T[] => (Array.isArray(value) ? (value as T[]) : []);
+    const at = typeof remote['serverTime'] === 'string' ? Date.parse(remote['serverTime']) : NaN;
+    // Two minutes of overlap against clock differences between requests.
+    if (!Number.isNaN(at)) this.serverTime = new Date(at - 120_000).toISOString();
+    const incoming = list<Message>(remote['messages']);
+    let messages = incoming;
+    if (base) {
+      const fresh = new Map(incoming.map((m) => [m.id, m]));
+      messages = [...base.messages.filter((m) => !fresh.has(m.id)), ...incoming];
+    }
+    // Portal logins come from MainAPI; locally generated demo passwords are kept for display.
+    const localAccess = new Map(this.access().map((a) => [a.clientId, a]));
+    const access = list<PortalAccess>(remote['access']).map((a) => ({
+      ...a,
+      portalPassword: localAccess.get(a.clientId)?.portalPassword,
+    }));
+    const serverIds = new Set(access.map((a) => a.clientId));
+    return {
+      access: [...access, ...this.access().filter((a) => !serverIds.has(a.clientId))],
+      messages,
+      tasks: list<CareTask>(remote['tasks']),
+      requests: list<MemberRequest>(remote['requests']),
+      readMarkers: list<ReadMarker>(remote['readMarkers']),
+    } as PortalData & SyncData;
+  }
+
+  private snapshot(): PortalData {
+    return {
+      access: this.access(),
+      messages: this.messages(),
+      tasks: this.tasks(),
+      requests: this.requests(),
+      readMarkers: this.readMarkers(),
+    };
   }
 
   /** Every client the dietitian can chat with, newest conversation first. */
