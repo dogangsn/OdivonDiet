@@ -15,13 +15,15 @@ import {
 const DAY_MS = 86_400_000;
 
 export function ageFrom(birthDate: string, today = new Date()): number {
+  if (!birthDate) return 0;
   const birth = new Date(birthDate);
+  if (Number.isNaN(birth.getTime())) return 0;
   let age = today.getFullYear() - birth.getFullYear();
   const beforeBirthday =
     today.getMonth() < birth.getMonth() ||
     (today.getMonth() === birth.getMonth() && today.getDate() < birth.getDate());
   if (beforeBirthday) age--;
-  return age;
+  return Math.max(0, age);
 }
 
 export function bmi(weightKg: number, heightCm: number): number {
@@ -45,8 +47,9 @@ export function bmiBand(value: number): BmiBand {
 
 /** Mifflin-St Jeor basal metabolic rate, kcal/day. */
 export function bmr(sex: Sex, weightKg: number, heightCm: number, age: number): number {
+  if (!(weightKg > 0) || !(heightCm > 0) || !Number.isFinite(age)) return 0;
   const base = 10 * weightKg + 6.25 * heightCm - 5 * age;
-  return Math.round(sex === 'male' ? base + 5 : base - 161);
+  return Math.max(0, Math.round(sex === 'male' ? base + 5 : base - 161));
 }
 
 /** Harris-Benedict revised BMR for clinical comparison, kcal/day. */
@@ -700,6 +703,10 @@ export function daysBetween(from: string | Date, to: string | Date): number {
 }
 
 export function startOfDay(value: string | Date): Date {
+  if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    const [y, m, d] = value.split('-').map(Number);
+    return new Date(y, m - 1, d, 0, 0, 0, 0);
+  }
   const date = new Date(value);
   date.setHours(0, 0, 0, 0);
   return date;
@@ -785,4 +792,47 @@ export function swapMealItem(item: MealFoodItem, eq: EquivalentFood): MealFoodIt
     fiberG: round1(eq.food.fiberG * p),
     alternative: `${item.name} yerine`,
   };
+}
+
+/** Generates a unique HTTPS Jitsi Meet telehealth room URL for online video consultations. */
+export function buildVideoRoomUrl(seed: string): string {
+  const clean = seed.replace(/[^a-zA-Z0-9]/g, '').slice(0, 24) || Date.now().toString(36);
+  return `https://meet.jit.si/OdivonDiet-${clean}`;
+}
+
+/** Validates an HTTPS video meeting URL (or falls back to a deterministic room URL for video calls). */
+export function safeMeetingUrl(url?: string, fallbackSeed?: string): string | null {
+  const trimmed = (url ?? '').trim();
+  if (trimmed) {
+    try {
+      const parsed = new URL(trimmed);
+      if (parsed.protocol === 'https:') return parsed.toString();
+    } catch {
+      return null;
+    }
+    return null;
+  }
+  return fallbackSeed ? buildVideoRoomUrl(fallbackSeed) : null;
+}
+
+export interface PackageSessionUsage {
+  readonly total: number;
+  readonly used: number;
+  readonly remaining: number;
+  readonly pct: number;
+  readonly status: 'ok' | 'low' | 'exhausted';
+}
+
+/** Tracks completed sessions against a client's active consultation package for renewal alerts. */
+export function packageSessionUsage(
+  totalSessions: number | null | undefined,
+  completedCount: number,
+): PackageSessionUsage {
+  const total = Math.max(1, Math.round(totalSessions || 4));
+  const used = Math.max(0, Math.round(completedCount));
+  const remaining = Math.max(0, total - used);
+  const pct = Math.min(100, Math.round((used / total) * 100));
+  const status: PackageSessionUsage['status'] =
+    remaining === 0 ? 'exhausted' : remaining === 1 ? 'low' : 'ok';
+  return { total, used, remaining, pct, status };
 }

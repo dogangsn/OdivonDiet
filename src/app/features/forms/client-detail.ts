@@ -1,5 +1,5 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
-import { Component, computed, inject, signal } from '@angular/core';
+import { Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { Router } from '@angular/router';
 import { SubscriptionStore } from '../../core/billing/subscription-store';
 import { CrmStore, buildQrMatrix } from '../../core/crm/crm-store';
@@ -11,7 +11,7 @@ import {
   PAYMENT_METHOD_LABELS,
   PAYMENT_STATUS_LABELS,
 } from '../../core/finance/finance-store';
-import { isoDate } from '../../domain/diet-calc';
+import { isoDate, packageSessionUsage, safeMeetingUrl } from '../../domain/diet-calc';
 import { PORTAL_ACCESS_LABELS } from '../../domain/portal.models';
 import {
   ACTIVITY_LABELS,
@@ -28,11 +28,13 @@ import { SlideOver } from '../../shared/ui/slide-over';
 import { toneClass } from '../../shared/ui/tone';
 import { TrendChart } from '../../shared/ui/trend-chart';
 import { QuickActions } from './quick-actions';
+import { ClientIntakeSection } from './client-intake-section';
+import { ClientRecallSection } from './client-recall-section';
 import { Notify } from '../../core/notify/notify';
 
 @Component({
   selector: 'app-client-detail',
-  imports: [SlideOver, Avatar, TrendChart, MacroBar, ProgressBar, DatePipe, DecimalPipe],
+  imports: [SlideOver, Avatar, TrendChart, MacroBar, ProgressBar, DatePipe, DecimalPipe, ClientIntakeSection, ClientRecallSection],
   template: `
     <app-slide-over
       [open]="open()"
@@ -317,6 +319,17 @@ import { Notify } from '../../core/notify/notify';
           }
         </section>
 
+        <app-client-intake-section
+          [clientId]="v.client.id"
+          (summaryRequested)="appendIntakeSummary($event)"
+        />
+
+        <app-client-recall-section
+          [clientId]="v.client.id"
+          [targetKcal]="v.activePlan?.kcal ?? v.tdee"
+          [targetProteinG]="v.activePlan ? Math.round((v.activePlan.kcal * v.activePlan.proteinPct) / 400) : Math.round(v.currentWeightKg * 1.2)"
+        />
+
         <section class="odv-card p-5" aria-label="Danışan ödeme geçmişi ve online ödeme linki">
           <div class="flex flex-wrap items-start justify-between gap-3">
             <div>
@@ -361,6 +374,39 @@ import { Notify } from '../../core/notify/notify';
               </button>
             </div>
           </div>
+
+          @if (sessionUsage(); as su) {
+            <div class="mt-3 rounded-xl border border-slate-100 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-800/40">
+              <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span class="font-bold text-slate-700 dark:text-slate-200">
+                  Paket Seans Hakkı: {{ su.used }} / {{ su.total }} kullanıldı
+                </span>
+                @if (su.status === 'exhausted') {
+                  <span class="odv-badge odv-tone-danger">Seans hakkı doldu · Yenileme zamanı</span>
+                } @else if (su.status === 'low') {
+                  <span class="odv-badge odv-tone-warning">Son 1 seans kaldı!</span>
+                } @else {
+                  <span class="odv-badge odv-tone-positive">{{ su.remaining }} seans kaldı</span>
+                }
+              </div>
+              <app-progress-bar
+                class="mt-2"
+                [value]="su.pct"
+                label="Kullanılan seans oranı"
+              />
+              @if (su.status !== 'ok' && !quickPayLinkOpen()) {
+                <div class="mt-2 flex justify-end">
+                  <button
+                    type="button"
+                    class="text-xs font-extrabold text-violet-700 hover:underline dark:text-violet-300"
+                    (click)="toggleQuickPayLink((v.client.packageTitle || programLabels[v.client.program]) + ' (Yenileme)', v.client.packagePriceTl ?? 3800)"
+                  >
+                    + Paket Yenileme Ödeme Linki Hazırla
+                  </button>
+                </div>
+              }
+            </div>
+          }
 
           @if (quickPayLinkOpen()) {
             <div class="mt-4 space-y-3 rounded-xl border border-violet-200 bg-violet-50/40 p-3.5 dark:border-violet-900/60 dark:bg-violet-950/20">
@@ -549,6 +595,19 @@ import { Notify } from '../../core/notify/notify';
                   @if (item.notes) {
                     <p class="mt-1 text-xs text-slate-600 dark:text-slate-300">{{ item.notes }}</p>
                   }
+                  @if (item.status === 'scheduled' && item.channel === 'video' && meetingUrl(item.meetingUrl, item.id); as url) {
+                    <div class="mt-1.5">
+                      <a
+                        [href]="url"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        class="odv-btn-primary !min-h-7 !px-3 text-xs"
+                      >
+                        <span class="material-symbols-rounded !text-base" aria-hidden="true">videocam</span>
+                        Görüşmeye Katıl
+                      </a>
+                    </div>
+                  }
                   @if (item.nextAction) {
                     <p class="mt-1 text-xs font-semibold text-violet-600 dark:text-violet-300">
                       → {{ item.nextAction }}
@@ -603,6 +662,8 @@ export class ClientDetail {
   private readonly notify = inject(Notify);
   private readonly router = inject(Router);
   readonly accessLabels = PORTAL_ACCESS_LABELS;
+  readonly Math = Math;
+  readonly meetingUrl = safeMeetingUrl;
   readonly paymentStatusLabels = PAYMENT_STATUS_LABELS;
   readonly paymentMethodLabels = PAYMENT_METHOD_LABELS;
   readonly programLabels = PROGRAM_LABELS;
@@ -625,9 +686,36 @@ export class ClientDetail {
     const id = this.qa.state()?.clientId;
     return id ? this.store.view(id) : undefined;
   });
+
+  constructor() {
+    effect(() => {
+      this.qa.state()?.clientId;
+      this.open();
+      untracked(() => {
+        this.sessionModeOpen.set(false);
+        this.qrCardOpen.set(false);
+        this.quickPayLinkOpen.set(false);
+        this.sessionWeightKg.set(this.view()?.currentWeightKg || 70);
+        this.sessionWaistCm.set(null);
+        this.sessionAdherence.set(5);
+        this.soapNote.set('');
+        this.soapNextAction.set('');
+        this.quickPayTitle.set('4 Haftalık Online Diyet & InBody Takip Paketi');
+        this.quickPayAmountTl.set(3800);
+      });
+    });
+  }
   readonly clientFinance = computed(() =>
     this.finance.clientFinanceSummary(this.view()?.client.id ?? ''),
   );
+  readonly sessionUsage = computed(() => {
+    const v = this.view();
+    if (!v) return null;
+    const completed = this.store
+      .consultations()
+      .filter((c) => c.clientId === v.client.id && c.status === 'done').length;
+    return packageSessionUsage(v.client.packageSessions, completed);
+  });
   readonly trend = computed(() => {
     const v = this.view();
     return v
@@ -859,5 +947,20 @@ export class ClientDetail {
     this.soapNextAction.set('');
     this.sessionModeOpen.set(false);
     this.notify.success('Seans ölçümü ve SOAP klinik kaydı tamamlandı.');
+  }
+
+  appendIntakeSummary(summary: string): void {
+    const v = this.view();
+    if (!v) return;
+    const prev = (v.client.clinicalNotes ?? '').trim();
+    const nextNotes = prev ? `${prev}\n${summary}` : summary;
+    this.store.saveClient({ ...v.client, clinicalNotes: nextNotes });
+    if (this.sessionModeOpen()) {
+      this.soapNote.update((cur) => (cur.trim() ? `${cur.trim()}\n${summary}` : summary));
+    }
+    this.notify.success(
+      'Ön anamnez özeti klinik notlara aktarıldı',
+      'Danışan dosyasındaki klinik notlar güncellendi.',
+    );
   }
 }

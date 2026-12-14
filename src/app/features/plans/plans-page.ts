@@ -2,6 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { DietStore } from '../../core/data/diet-store';
+import { PlanTemplate, PlanTemplateStore } from '../../core/data/plan-template-store';
 import { Notify } from '../../core/notify/notify';
 import {
   analyzeChronoNutrition,
@@ -11,6 +12,7 @@ import {
   round1,
   summarizeMeals,
 } from '../../domain/diet-calc';
+import { analyzePlanMicronutrients } from '../../domain/micronutrient-calc';
 import {
   EXCHANGE_GROUP_LABELS,
   ExchangeGroup,
@@ -24,6 +26,8 @@ import { EmptyState } from '../../shared/ui/empty-state';
 import { KpiCard } from '../../shared/ui/kpi-card';
 import { MacroBar } from '../../shared/ui/macro-bar';
 import { PageHeader } from '../../shared/ui/page-header';
+import { ProgressBar } from '../../shared/ui/progress-bar';
+import { toneClass } from '../../shared/ui/tone';
 import { QuickActions } from '../forms/quick-actions';
 
 const STATUS_TONE: Record<PlanStatus, string> = {
@@ -34,7 +38,7 @@ const STATUS_TONE: Record<PlanStatus, string> = {
 
 @Component({
   selector: 'app-plans-page',
-  imports: [PageHeader, Avatar, MacroBar, EmptyState, KpiCard, DatePipe, DecimalPipe, RouterLink],
+  imports: [PageHeader, Avatar, MacroBar, EmptyState, KpiCard, DatePipe, DecimalPipe, RouterLink, ProgressBar],
   template: `
     <div class="animate-fade-up space-y-6">
       <app-page-header
@@ -43,6 +47,14 @@ const STATUS_TONE: Record<PlanStatus, string> = {
         description="Enerji hedefi, makro dağılımı (g ve g/kg), BeBis değişim listeleri ve öğün bazlı yemek/ürün içerikleri."
       >
         <div actions class="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            class="odv-btn-ghost"
+            (click)="showTemplates.update((v) => !v)"
+          >
+            <span class="material-symbols-rounded !text-lg" aria-hidden="true">bookmarks</span>
+            Şablon Kütüphanesi ({{ templateStore.templates().length }})
+          </button>
           <a routerLink="/clinical-lab" class="odv-btn-ghost">
             <span class="material-symbols-rounded !text-lg">biotech</span>Klinik & İlaç-Besin Analizi
           </a>
@@ -78,6 +90,75 @@ const STATUS_TONE: Record<PlanStatus, string> = {
           hint="Yenilenmesi gereken planlar"
         />
       </section>
+
+      @if (showTemplates()) {
+        <section class="odv-card space-y-4 p-5" aria-label="Kliniğe özel diyet planı şablon kütüphanesi">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <span class="odv-eyebrow text-violet-600 dark:text-violet-300">Klinik Şablon Havuzu</span>
+              <h2 class="odv-section-title">Yeniden Kullanılabilir Beslenme Planı Şablonları</h2>
+              <p class="text-xs text-slate-500">
+                Kayıtlı şablonlarınızı tek tıkla herhangi bir aktif danışana atayabilir, aşağıdaki planlardan yeni şablon kaydedebilirsiniz.
+              </p>
+            </div>
+            <label class="flex items-center gap-2 text-xs font-semibold">
+              <span>Hedef danışan:</span>
+              <select
+                class="odv-input !w-auto !py-1.5 text-xs"
+                [value]="templateTargetClientId()"
+                (change)="templateTargetClientId.set($any($event.target).value)"
+                aria-label="Şablonun uygulanacağı danışan"
+              >
+                <option value="">Danışan seçin…</option>
+                @for (cv of store.activeClients(); track cv.client.id) {
+                  <option [value]="cv.client.id">{{ cv.fullName }}</option>
+                }
+              </select>
+            </label>
+          </div>
+          <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            @for (tpl of templateStore.templates(); track tpl.id) {
+              <article class="flex flex-col justify-between rounded-xl border border-slate-200 p-4 dark:border-slate-800">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="odv-badge odv-tone-primary">{{ tpl.tag }}</span>
+                    <span class="tabular text-xs font-extrabold text-violet-600 dark:text-violet-300">
+                      {{ tpl.kcal }} kcal
+                    </span>
+                  </div>
+                  <h3 class="mt-2 text-sm font-extrabold">{{ tpl.title }}</h3>
+                  <p class="mt-1 text-xs text-slate-500">
+                    P %{{ tpl.proteinPct }} · K %{{ tpl.carbPct }} · Y %{{ tpl.fatPct }} · {{ tpl.meals.length }} öğün
+                  </p>
+                  @if (tpl.notes) {
+                    <p class="mt-1.5 line-clamp-2 text-xs text-slate-500">{{ tpl.notes }}</p>
+                  }
+                </div>
+                <div class="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                  <button
+                    type="button"
+                    class="odv-btn-primary !min-h-8 !px-3 text-xs"
+                    (click)="applyTemplate(tpl)"
+                  >
+                    Danışana Uygula
+                  </button>
+                  <button
+                    type="button"
+                    class="odv-btn-ghost !min-h-8 !px-2 text-xs text-rose-600"
+                    (click)="confirmDeleteTemplate(tpl)"
+                  >
+                    Sil
+                  </button>
+                </div>
+              </article>
+            } @empty {
+              <p class="text-xs text-slate-500 sm:col-span-2 lg:col-span-3">
+                Henüz şablon yok. Herhangi bir planı açıp "Şablon Olarak Kaydet" butonuna tıklayın.
+              </p>
+            }
+          </div>
+        </section>
+      }
 
       <section class="odv-card overflow-hidden">
         <div
@@ -319,18 +400,81 @@ const STATUS_TONE: Record<PlanStatus, string> = {
                                   </span>
                                 }
                               </div>
-                              <button
-                                type="button"
-                                class="odv-btn-soft !min-h-8 !px-3 text-xs"
-                                (click)="showGrocery.update((x) => !x)"
-                              >
-                                <span class="material-symbols-rounded !text-base">shopping_cart</span>
-                                {{
-                                  showGrocery()
-                                    ? 'Alışveriş Listesini Gizle'
-                                    : '7 Günlük Akıllı Alışveriş & Prep Listesi'
-                                }}
-                              </button>
+                              <div class="flex flex-wrap items-center gap-2">
+                                <button
+                                  type="button"
+                                  class="odv-btn-soft !min-h-8 !px-3 text-xs"
+                                  (click)="showMicronutrients.update((x) => !x)"
+                                >
+                                  <span class="material-symbols-rounded !text-base" aria-hidden="true">science</span>
+                                  {{ showMicronutrients() ? 'Mikro Besinleri Gizle' : 'Mikro Besin (RDA) Analizi' }}
+                                </button>
+                                <button
+                                  type="button"
+                                  class="odv-btn-ghost !min-h-8 !px-3 text-xs"
+                                  (click)="saveAsTemplate(plan)"
+                                >
+                                  <span class="material-symbols-rounded !text-base" aria-hidden="true">bookmark_add</span>
+                                  Şablon Olarak Kaydet
+                                </button>
+                                <button
+                                  type="button"
+                                  class="odv-btn-soft !min-h-8 !px-3 text-xs"
+                                  (click)="showGrocery.update((x) => !x)"
+                                >
+                                  <span class="material-symbols-rounded !text-base" aria-hidden="true">shopping_cart</span>
+                                  {{
+                                    showGrocery()
+                                      ? 'Alışveriş Listesini Gizle'
+                                      : '7 Günlük Akıllı Alışveriş & Prep Listesi'
+                                  }}
+                                </button>
+                              </div>
+                            </div>
+                          }
+
+                          @if (showMicronutrients()) {
+                            @let micro = microFor(plan);
+                            <div
+                              class="rounded-2xl border border-emerald-200/80 bg-white p-4 dark:border-emerald-900/40 dark:bg-slate-900"
+                            >
+                              <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                  <span class="odv-eyebrow text-emerald-700 dark:text-emerald-400">
+                                    Mikro Besin (Vitamin &amp; Mineral) RDA Analizi
+                                  </span>
+                                  <h4 class="text-sm font-extrabold">
+                                    Günlük Ortalama RDA Karşılama: %{{ micro.avgCoveragePct }}
+                                  </h4>
+                                </div>
+                                @if (micro.deficits.length) {
+                                  <span class="odv-badge odv-tone-warning">
+                                    {{ micro.deficits.length }} mikro besinde eksiklik riski (&lt;%70)
+                                  </span>
+                                } @else {
+                                  <span class="odv-badge odv-tone-positive">Tüm temel mikro besinler dengeli</span>
+                                }
+                              </div>
+                              <div class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
+                                @for (m of micro.rows; track m.key) {
+                                  <div class="rounded-xl bg-slate-50 p-3 text-xs dark:bg-slate-800/60">
+                                    <div class="flex items-center justify-between gap-2">
+                                      <strong>{{ m.label }}</strong>
+                                      <span class="odv-badge !px-1.5 !py-0.5 !text-[10px]" [class]="toneClass(m.tone)">
+                                        %{{ m.pct }}
+                                      </span>
+                                    </div>
+                                    <p class="tabular mt-1 text-[11px] text-slate-500">
+                                      {{ m.amount }} / {{ m.rda }} {{ m.unit }}
+                                    </p>
+                                    <app-progress-bar
+                                      class="mt-1.5"
+                                      [value]="m.pct > 100 ? 100 : m.pct"
+                                      [label]="m.label + ' RDA karşılama'"
+                                    />
+                                  </div>
+                                }
+                              </div>
                             </div>
                           }
 
@@ -466,8 +610,10 @@ const STATUS_TONE: Record<PlanStatus, string> = {
 })
 export class PlansPage {
   readonly store = inject(DietStore);
+  readonly templateStore = inject(PlanTemplateStore);
   readonly qa = inject(QuickActions);
   private readonly notify = inject(Notify);
+  readonly toneClass = toneClass;
   readonly labels = PLAN_STATUS_LABELS;
   readonly tone = STATUS_TONE;
   readonly filters: { value: PlanStatus | 'all'; label: string }[] = [
@@ -479,6 +625,9 @@ export class PlansPage {
   readonly filter = signal<PlanStatus | 'all'>('active');
   readonly inspectedPlanId = signal<string | null>('p-1');
   readonly showGrocery = signal(false);
+  readonly showMicronutrients = signal(false);
+  readonly showTemplates = signal(false);
+  readonly templateTargetClientId = signal('');
   readonly groceryDays = signal(7);
   readonly cloneTargetClientId = signal('');
   readonly cloneTargetKcal = signal(1600);
@@ -519,6 +668,43 @@ export class PlansPage {
 
   groceryListFor(plan: MealPlan) {
     return buildGroceryList(plan.meals, this.groceryDays());
+  }
+
+  microFor(plan: MealPlan) {
+    const sex = this.store.view(plan.clientId)?.client.sex ?? 'female';
+    return analyzePlanMicronutrients(plan.meals, sex);
+  }
+
+  saveAsTemplate(plan: MealPlan): void {
+    const tpl = this.templateStore.saveFromPlan(plan);
+    this.showTemplates.set(true);
+    this.notify.success('Plan şablon kütüphanesine kaydedildi', tpl.title);
+  }
+
+  applyTemplate(tpl: PlanTemplate): void {
+    const targetId = this.templateTargetClientId() || this.store.activeClients()[0]?.client.id;
+    if (!targetId) {
+      this.notify.warning('Aktif danışan yok', 'Şablon uygulamak için önce bir danışan ekleyin.');
+      return;
+    }
+    const created = this.templateStore.applyToClient(tpl, targetId);
+    if (created) this.inspectedPlanId.set(created.id);
+    this.notify.success(
+      'Şablon danışana uygulandı',
+      `${this.store.clientName(targetId)} için "${tpl.title}" aktif edildi.`,
+    );
+  }
+
+  async confirmDeleteTemplate(tpl: PlanTemplate): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Şablon silinsin mi?',
+      text: `"${tpl.title}" şablon kütüphanesinden kaldırılacak.`,
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    this.templateStore.deleteTemplate(tpl.id);
+    this.notify.info('Şablon silindi');
   }
 
   clientPerKg(clientId: string, grams: number): number {

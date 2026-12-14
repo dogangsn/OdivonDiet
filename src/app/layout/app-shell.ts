@@ -8,7 +8,7 @@ import { SubscriptionStore } from '../core/billing/subscription-store';
 import { DietStore } from '../core/data/diet-store';
 import { EngageStore } from '../core/data/engage-store';
 import { PortalStore } from '../core/data/portal-store';
-import { I18nStore, SupportedLang } from '../core/i18n/i18n';
+import { I18nStore, SupportedLang, TranslatePipe } from '../core/i18n/i18n';
 import { ThemeStore } from '../core/theme/theme-store';
 import { NavigationGroup, PRODUCT_NAVIGATION } from '../domain/domain-navigation';
 import { PRODUCT } from '../domain/product-manifest';
@@ -20,7 +20,7 @@ import { VersionBadge } from '../shared/ui/version-badge';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, Avatar, QuickActionHost, VersionBadge],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, Avatar, QuickActionHost, VersionBadge, TranslatePipe],
   host: {
     '(window:keydown)': 'onGlobalKeydown($event)',
   },
@@ -29,7 +29,7 @@ import { VersionBadge } from '../shared/ui/version-badge';
       <a
         href="#main"
         class="odv-btn-primary sr-only focus:not-sr-only focus:fixed focus:start-4 focus:top-4 focus:z-[80]"
-        >İçeriğe geç</a
+        >{{ 'shell.skipToContent' | t }}</a
       >
 
       @if (mobileOpen()) {
@@ -55,13 +55,13 @@ import { VersionBadge } from '../shared/ui/version-badge';
             <span
               class="grid size-9 place-items-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-md shadow-violet-500/25"
             >
-              <span class="material-symbols-rounded icon-fill !text-xl">nutrition</span>
+              <span class="material-symbols-rounded icon-fill !text-xl" aria-hidden="true">nutrition</span>
             </span>
             <span class="leading-tight">
               <strong class="block text-[15px] font-extrabold tracking-tight">{{
                 product.name
               }}</strong>
-              <span class="block text-[11px] font-medium text-slate-400">Diyetisyen paneli</span>
+              <span class="block text-[11px] font-medium text-slate-400">{{ 'shell.dietitianPanel' | t }}</span>
             </span>
           </a>
           <button
@@ -77,7 +77,7 @@ import { VersionBadge } from '../shared/ui/version-badge';
         <nav aria-label="Ana menü" class="custom-scroll flex-1 overflow-y-auto px-3 pb-4">
           <div class="flex items-center justify-between px-3 pb-1 pt-2">
             <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-              Modül Grupları
+              {{ 'shell.moduleGroups' | t }}
             </span>
             <button
               type="button"
@@ -87,10 +87,10 @@ import { VersionBadge } from '../shared/ui/version-badge';
                 collapsedGroups().length ? 'Tüm menü gruplarını aç' : 'Tüm menü gruplarını daralt'
               "
             >
-              <span class="material-symbols-rounded !text-xs">
+              <span class="material-symbols-rounded !text-xs" aria-hidden="true">
                 {{ collapsedGroups().length ? 'unfold_more' : 'unfold_less' }}
               </span>
-              {{ collapsedGroups().length ? 'Tümünü Aç' : 'Daralt' }}
+              {{ (collapsedGroups().length ? 'shell.expandAll' : 'shell.collapseAll') | t }}
             </button>
           </div>
 
@@ -102,7 +102,7 @@ import { VersionBadge } from '../shared/ui/version-badge';
                 [attr.aria-expanded]="isGroupOpen(group.label)"
                 class="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-start text-[11px] font-bold uppercase tracking-wider text-slate-400 transition hover:bg-slate-50 hover:text-slate-700 dark:hover:bg-slate-800/60 dark:hover:text-slate-200"
               >
-                <span>{{ group.label }}</span>
+                <span>{{ (group.labelKey ?? group.label) | t }}</span>
                 <span class="flex items-center gap-1.5">
                   @if (!isGroupOpen(group.label) && groupBadgeCount(group); as total) {
                     <span
@@ -136,9 +136,10 @@ import { VersionBadge } from '../shared/ui/version-badge';
                         <span
                           class="nav-icon material-symbols-rounded"
                           [class.icon-fill]="rla.isActive"
+                          aria-hidden="true"
                           >{{ item.icon }}</span
                         >
-                        <span class="flex-1">{{ item.label }}</span>
+                        <span class="flex-1">{{ (item.labelKey ?? item.label) | t }}</span>
                         @if (isNavLocked(item.path)) {
                           <span
                             class="material-symbols-rounded !text-base text-rose-500"
@@ -385,9 +386,11 @@ import { VersionBadge } from '../shared/ui/version-badge';
           role="dialog"
           aria-modal="true"
           aria-label="Hızlı arama ve komut paleti"
+          (click)="paletteOpen.set(false)"
         >
           <div
             class="w-full max-w-xl overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-2xl dark:border-slate-800 dark:bg-slate-900"
+            (click)="$event.stopPropagation()"
           >
             <div class="flex items-center gap-3 border-b border-slate-100 px-4 py-3 dark:border-slate-800">
               <span class="material-symbols-rounded text-violet-600" aria-hidden="true">bolt</span>
@@ -851,6 +854,11 @@ export class AppShell {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
       event.preventDefault();
       this.paletteOpen.update((v) => !v);
+      if (this.paletteOpen()) {
+        queueMicrotask(() => document.getElementById('palette-input')?.focus());
+      }
+    } else if (event.key === 'Escape' && this.pinSetupOpen()) {
+      this.pinSetupOpen.set(false);
     } else if (event.key === 'Escape' && this.paletteOpen()) {
       this.paletteOpen.set(false);
     }

@@ -32,7 +32,7 @@ const STATUS_LABEL: Record<DomainStatus['status'], string> = {
           @if (status(); as s) {
             <span class="odv-badge">{{ label(s.status) }}</span>
           }
-          <button type="button" class="ml-auto text-xs underline" [disabled]="busy()" (click)="load()">
+          <button type="button" class="ms-auto text-xs underline" [disabled]="busy()" (click)="load()">
             Durumu yenile
           </button>
         </div>
@@ -41,7 +41,7 @@ const STATUS_LABEL: Record<DomainStatus['status'], string> = {
             <p class="text-xs text-slate-600 dark:text-slate-300">
               Alan adınızı aldığınız firmanın DNS panelinde şu kaydı ekleyin:
             </p>
-            <table class="w-full text-left text-xs">
+            <table class="w-full text-start text-xs">
               <thead>
                 <tr class="text-slate-500"><th class="py-1">Tür</th><th>Ad</th><th>Değer</th></tr>
               </thead>

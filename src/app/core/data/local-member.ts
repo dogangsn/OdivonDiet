@@ -20,10 +20,9 @@ export function findLocalMember(
     if (clientId) {
       const accessEntry = portal.access.find((a) => a.clientId === clientId);
       if (
-        password &&
-        password !== 'demo-password' &&
         accessEntry?.portalPassword &&
-        accessEntry.portalPassword.trim().toUpperCase() !== password.trim().toUpperCase()
+        (!password ||
+          accessEntry.portalPassword.trim().toUpperCase() !== password.trim().toUpperCase())
       ) {
         return { clientId, workspace, passwordInvalid: true };
       }

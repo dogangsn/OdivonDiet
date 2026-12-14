@@ -58,12 +58,19 @@ export class SubscriptionStore {
   readonly isSample = computed(
     () => isSampleSession(this.auth.session()) && this.sandboxOverride() === null,
   );
+  /** Only demo/sample sessions may run client-side billing simulations. */
+  readonly canSimulate = computed(
+    () => isSampleSession(this.auth.session()) || Boolean(this.auth.session()?.demo),
+  );
 
   constructor() {
     this.load(untracked(this.owner));
     effect(() => {
       const owner = this.owner();
-      untracked(() => this.load(owner));
+      untracked(() => {
+        this.sandboxOverride.set(null);
+        this.load(owner);
+      });
     });
     effect(() => {
       const createdDate = this.accountCreatedAt();
@@ -115,6 +122,7 @@ export class SubscriptionStore {
    * by `days` days and persisting it so the countdown stays updated across page reloads.
    */
   advanceDays(days: number): void {
+    if (!this.canSimulate()) return;
     const dayMs = 86_400_000;
     const now = new Date();
     this.now.set(now);
@@ -155,6 +163,7 @@ export class SubscriptionStore {
   simulateScenario(
     scenario: 'trial_14' | 'trial_2' | 'expired' | 'starter_active' | 'clinic_active' | 'reset',
   ): void {
+    if (!this.canSimulate()) return;
     const now = new Date();
     this.now.set(now);
     const dayMs = 86_400_000;

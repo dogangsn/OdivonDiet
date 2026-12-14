@@ -4,6 +4,8 @@ import { Meta } from '@angular/platform-browser';
 import { NavigationEnd, Router } from '@angular/router';
 import { filter } from 'rxjs';
 
+import { isClinicDomain } from '../site/clinic-domain';
+
 /** Canonical public origin used for canonical/og:url links. */
 export const SITE_ORIGIN = 'https://diet.odivon.com';
 
@@ -17,6 +19,16 @@ const INDEXABLE: Record<string, string> = {
   '/tanitim':
     'OdivonDiet özellikleri: danışan yönetimi, beslenme planları, besin kütüphanesi, ölçüm ve vücut analizi, ' +
     'görüşme takvimi, mesajlaşma ve mobil danışan uygulaması. Paketler ve fiyatlar.',
+  '/diyetisyen-programi':
+    'Türkiye’nin bulut tabanlı diyetisyen programı: danışan takibi, dijital ön anamnez, beslenme planı, InBody/BIA analizi, e-SMM ve mobil danışan portalı. 14 gün ücretsiz deneyin.',
+  '/danisan-takip-programi':
+    'Diyetisyenler için danışan takip programı: InBody/BIA vücut analizi grafikleri, dijital ön anamnez, 24 saatlik tüketim kaydı, randevu hatırlatma ve danışan portalı.',
+  '/beslenme-plani-yazilimi':
+    'Diyetisyenler için otomatik kalori, makro, lif ve BeBis değişim grubu hesaplayan beslenme planı yazılımı. 7 günlük alışveriş listesi, tarif mühendisliği ve besin değiştirme.',
+  '/online-diyet-yazilimi':
+    'Online diyetisyenlik ve 21 günlük grup programları için uçtan uca yazılım: danışan portalı, toplu mesaj/görev dağıtımı, özel klinik web sitesi ve online kartla tahsilat.',
+  '/checkup':
+    'Ücretsiz metabolik yaş, bazal metabolizma hızı (BMR), BKİ ve insülin direnci risk testi. 1 dakikada bilimsel beslenme raporunuzu oluşturun.',
   '/register':
     'OdivonDiet hesabınızı oluşturun, 14 gün boyunca Profesyonel paketi ücretsiz kullanın.',
   '/login': 'OdivonDiet diyetisyen paneline giriş yapın.',
@@ -46,24 +58,46 @@ export class SeoService {
 
   apply(url: string): void {
     const path = normalizePath(url);
+    const customDomain = isClinicDomain();
+    const isPublicClinicPage = path.startsWith('/k/') || customDomain;
     const description = INDEXABLE[path];
-    const indexable = description !== undefined;
-    const canonical = `${SITE_ORIGIN}${path === '/' ? '/' : path}`;
+    const indexable = description !== undefined || isPublicClinicPage;
+    const origin = customDomain && typeof window !== 'undefined' ? window.location.origin : SITE_ORIGIN;
+    const canonical = `${origin}${path === '/' ? '/' : path}`;
     const title = this.document.title;
 
     this.meta.updateTag({
       name: 'robots',
       content: indexable ? 'index, follow, max-image-preview:large' : 'noindex, nofollow',
     });
-    this.meta.updateTag({ name: 'description', content: description ?? DEFAULT_DESCRIPTION });
+    if (!isPublicClinicPage) {
+      this.meta.updateTag({ name: 'description', content: description ?? DEFAULT_DESCRIPTION });
+    }
     this.meta.updateTag({ property: 'og:url', content: canonical });
     this.meta.updateTag({ property: 'og:title', content: title });
     this.meta.updateTag({ name: 'twitter:title', content: title });
-    if (description) {
+    if (description && !isPublicClinicPage) {
       this.meta.updateTag({ property: 'og:description', content: description });
       this.meta.updateTag({ name: 'twitter:description', content: description });
     }
     this.setCanonical(indexable ? canonical : null);
+  }
+
+  /** Injects or updates route-specific JSON-LD structured data (FAQPage, BreadcrumbList, etc.). */
+  setStructuredData(schema: Record<string, unknown>): void {
+    const id = 'odv-route-jsonld';
+    let script = this.document.head.querySelector<HTMLScriptElement>(`script#${id}`);
+    if (!script) {
+      script = this.document.createElement('script');
+      script.id = id;
+      script.type = 'application/ld+json';
+      this.document.head.appendChild(script);
+    }
+    script.textContent = JSON.stringify(schema);
+  }
+
+  clearStructuredData(): void {
+    this.document.head.querySelector('script#odv-route-jsonld')?.remove();
   }
 
   private setCanonical(href: string | null): void {
@@ -87,6 +121,7 @@ export function normalizePath(url: string): string {
 }
 
 export function isIndexable(url: string): boolean {
-  return normalizePath(url) in INDEXABLE;
+  const path = normalizePath(url);
+  return path in INDEXABLE || path.startsWith('/k/');
 }
 

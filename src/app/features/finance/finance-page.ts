@@ -1766,7 +1766,7 @@ export class FinancePage implements OnInit {
       a.href = url;
       a.download = `odivon-muhasebe-paketi-${isoDate(new Date())}.csv`;
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch {}
     this.notify.success(
       'Mali müşavir paketi indirildi',
@@ -1821,7 +1821,14 @@ export class FinancePage implements OnInit {
     this.notify.success('Klinik gideri ve İndirilecek KDV kaydedildi');
   }
 
-  removeExpense(id: string): void {
+  async removeExpense(id: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Gider kaydı silinsin mi?',
+      text: 'Bu gider kaydı kasa geçmişinden kaldırılacak.',
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
     this.finance.deleteExpense(id);
     this.notify.info('Gider kaydı silindi');
   }
@@ -1864,7 +1871,14 @@ export class FinancePage implements OnInit {
     this.pkgDescription.set('');
   }
 
-  removeClinicPackage(id: string): void {
+  async removeClinicPackage(id: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Hizmet paketi kaldırılsın mı?',
+      text: 'Bu hizmet paketi şablonu listeden silinecek.',
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
     this.finance.deletePackage(id);
     if (this.pkgEditId() === id) this.resetPackageForm();
     this.notify.info('Hizmet paketi kaldırıldı');

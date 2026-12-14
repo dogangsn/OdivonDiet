@@ -1,6 +1,7 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { IntakeStore } from '../../core/data/intake-store';
 import { MemberPortal } from '../../core/data/member-portal';
 import { Notify } from '../../core/notify/notify';
 import { isoDate } from '../../domain/diet-calc';
@@ -51,6 +52,33 @@ interface DailyHabitState {
 
         @if (!v.client.consentAt) {
           <app-consent-card />
+        }
+
+        @if (!intake.hasIntake(v.client.id)) {
+          <section
+            class="odv-card flex flex-wrap items-center justify-between gap-3 border-emerald-200 bg-emerald-50/70 p-4 dark:border-emerald-900/60 dark:bg-emerald-950/30"
+            aria-label="Dijital ön anamnez hatırlatması"
+          >
+            <div class="flex items-start gap-3">
+              <span
+                class="grid size-10 shrink-0 place-items-center rounded-xl bg-emerald-600 text-white"
+              >
+                <span class="material-symbols-rounded" aria-hidden="true">assignment_ind</span>
+              </span>
+              <div>
+                <strong class="block text-sm font-extrabold text-emerald-950 dark:text-emerald-100">
+                  Görüşme Öncesi 2 Dakikalık Ön Anamnez Formunuzu Doldurun
+                </strong>
+                <p class="text-xs text-emerald-800/80 dark:text-emerald-200/80">
+                  Uyku, su, sindirim ve sevmediğiniz besinleri paylaşın; diyetisyeniniz planınızı size özel hazırlasın.
+                </p>
+              </div>
+            </div>
+            <a routerLink="/portal/profile" fragment="anamnez" class="odv-btn-primary text-xs">
+              <span class="material-symbols-rounded !text-base" aria-hidden="true">arrow_forward</span>
+              Formu Doldur
+            </a>
+          </section>
         }
 
         <app-portal-engage-cards />
@@ -390,6 +418,7 @@ interface DailyHabitState {
 })
 export class PortalHome {
   readonly member = inject(MemberPortal);
+  readonly intake = inject(IntakeStore);
   private readonly notify = inject(Notify);
   readonly taskIcons = TASK_CATEGORY_ICONS;
   readonly channelIcons = CHANNEL_ICONS;
@@ -401,9 +430,9 @@ export class PortalHome {
     { key: 'tired' as const, label: '😴 Yorgun / Ödemli' },
   ];
 
-  readonly waterGlasses = signal(4);
-  readonly completedMeals = signal<number[]>([0]);
-  readonly mood = signal<'great' | 'good' | 'tired' | null>('great');
+  readonly waterGlasses = signal(0);
+  readonly completedMeals = signal<number[]>([]);
+  readonly mood = signal<'great' | 'good' | 'tired' | null>(null);
 
   constructor() {
     effect(() => {
@@ -414,12 +443,18 @@ export class PortalHome {
         const raw = localStorage.getItem(key);
         if (raw) {
           const parsed = JSON.parse(raw) as DailyHabitState;
-          this.waterGlasses.set(parsed.waterGlasses ?? 4);
-          this.completedMeals.set(parsed.completedMeals ?? [0]);
-          this.mood.set(parsed.mood ?? 'great');
+          this.waterGlasses.set(parsed.waterGlasses ?? 0);
+          this.completedMeals.set(Array.isArray(parsed.completedMeals) ? parsed.completedMeals : []);
+          this.mood.set(parsed.mood ?? null);
+        } else {
+          this.waterGlasses.set(0);
+          this.completedMeals.set([]);
+          this.mood.set(null);
         }
       } catch {
-        // default state
+        this.waterGlasses.set(0);
+        this.completedMeals.set([]);
+        this.mood.set(null);
       }
     });
   }
@@ -458,7 +493,7 @@ export class PortalHome {
 
   readonly streakDays = computed(() => {
     const count = this.member.measurements().length;
-    return Math.max(3, count + (this.completedMeals().length > 0 ? 1 : 0));
+    return count + (this.completedMeals().length > 0 ? 1 : 0);
   });
 
   /** Index of the next meal by clock time (the last meal stays highlighted in the evening). */

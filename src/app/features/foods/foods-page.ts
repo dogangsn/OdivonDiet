@@ -912,7 +912,14 @@ export class FoodsPage {
     this.closeEditor();
   }
 
-  deleteFood(foodId: string): void {
+  async deleteFood(foodId: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Besin kaydı silinsin mi?',
+      text: 'Bu besin kütüphaneden kalıcı olarak kaldırılacak.',
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
     this.store.deleteFood(foodId);
     this.notify.info('Besin kütüphaneden kaldırıldı');
   }

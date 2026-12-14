@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { AuthStore } from '../auth/auth-store';
@@ -60,6 +60,16 @@ export class ReferralStore {
   /** False until loaded, and stays false when the server has no referral program. */
   readonly available = signal(false);
   private claiming = false;
+
+  constructor() {
+    effect(() => {
+      this.auth.session();
+      untracked(() => {
+        this.overview.set(null);
+        this.available.set(false);
+      });
+    });
+  }
 
   private canCall(): boolean {
     const s = this.auth.session();

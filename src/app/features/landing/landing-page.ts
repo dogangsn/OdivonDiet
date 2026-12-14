@@ -1418,7 +1418,17 @@ const MANAGEMENT_MODULES: readonly ModuleFeature[] = [
           </div>
         </div>
         <div
-          class="mx-auto mt-6 flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 sm:justify-start sm:px-6 lg:px-8"
+          class="mx-auto mt-6 flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-2 border-t border-slate-100 px-4 pt-5 sm:justify-start sm:px-6 lg:px-8 dark:border-slate-800/80"
+        >
+          <span class="font-bold text-slate-600 dark:text-slate-300">Çözümler:</span>
+          <a routerLink="/diyetisyen-programi" class="hover:text-violet-600">Diyetisyen Programı</a>
+          <a routerLink="/danisan-takip-programi" class="hover:text-violet-600">Danışan Takip Programı</a>
+          <a routerLink="/beslenme-plani-yazilimi" class="hover:text-violet-600">Beslenme Planı Yazılımı</a>
+          <a routerLink="/online-diyet-yazilimi" class="hover:text-violet-600">Online Diyet &amp; Grup Programları</a>
+          <a routerLink="/checkup" class="hover:text-violet-600">Ücretsiz Metabolik Yaş Testi</a>
+        </div>
+        <div
+          class="mx-auto mt-4 flex max-w-7xl flex-wrap items-center justify-center gap-x-4 gap-y-2 px-4 sm:justify-start sm:px-6 lg:px-8"
         >
           <a routerLink="/yasal/kvkk-aydinlatma" class="hover:text-violet-600">KVKK Aydınlatma Metni</a>
           <a routerLink="/yasal/gizlilik" class="hover:text-violet-600">Gizlilik</a>

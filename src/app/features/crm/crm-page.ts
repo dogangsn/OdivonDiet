@@ -698,10 +698,15 @@ export class CrmPage implements OnInit {
   dispatchCurrentTemplate(channel: CrmChannel): void {
     const c = this.selectedClient();
     if (!c) return;
+    const selected = this.selectedTemplate();
     const tpl =
-      this.selectedTemplate().channel === channel
-        ? this.selectedTemplate()
-        : (this.crm.templates().find((t) => t.channel === channel) ?? this.selectedTemplate());
+      selected?.channel === channel
+        ? selected
+        : (this.crm.templates().find((t) => t.channel === channel) ?? selected);
+    if (!tpl) {
+      this.notify.warning('Şablon bulunamadı', 'Önce bir CRM mesaj şablonu oluşturun.');
+      return;
+    }
     this.crm.dispatchTemplate(c, tpl);
     this.notify.success(
       `${CRM_CHANNEL_LABELS[channel]} iletildi`,
@@ -755,7 +760,14 @@ export class CrmPage implements OnInit {
     this.tplAutoSend.set(true);
   }
 
-  removeCrmTemplate(id: string): void {
+  async removeCrmTemplate(id: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'CRM şablonu silinsin mi?',
+      text: 'Bu mesaj şablonu listeden kaldırılacak.',
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
     this.crm.deleteTemplate(id);
     if (this.tplEditId() === id) this.resetTemplateForm();
     this.notify.info('Şablon silindi');

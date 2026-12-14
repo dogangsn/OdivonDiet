@@ -58,6 +58,24 @@ function isTrustedSocketOrigin(request: Request): boolean {
   );
 }
 
+function isValidSocketToken(token: unknown, workspace: string): boolean {
+  if (typeof token !== 'string' || !token) return false;
+  if (token === 'demo-session') {
+    return workspace === 'sample';
+  }
+  const parts = token.split('.');
+  if (parts.length !== 3) return false;
+  try {
+    const normalized = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const payload = JSON.parse(atob(normalized)) as { exp?: number; sub?: string };
+    if (typeof payload.sub !== 'string' || !payload.sub) return false;
+    if (typeof payload.exp === 'number' && payload.exp * 1000 < Date.now()) return false;
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function handleRealtimeSocket(request: Request): Response {
   if (request.headers.get('upgrade')?.toLowerCase() !== 'websocket') {
     return json({ error: 'upgrade_required' }, 426);
@@ -95,14 +113,20 @@ function handleRealtimeSocket(request: Request): Response {
         return;
       }
       if (packet.type === 'auth') {
-        peer.authenticated = typeof packet.token === 'string' && packet.token.length > 0;
-        if (typeof packet.workspace === 'string' && packet.workspace.length <= 120) {
-          peer.workspace = packet.workspace;
+        const ws =
+          typeof packet.workspace === 'string' && packet.workspace.length <= 120
+            ? packet.workspace
+            : 'sample';
+        if (isValidSocketToken(packet.token, ws)) {
+          peer.authenticated = true;
+          peer.workspace = ws;
+        } else {
+          peer.authenticated = false;
         }
         return;
       }
       if (!peer.authenticated) return;
-      const targetWs = typeof packet.workspace === 'string' ? packet.workspace : peer.workspace;
+      const targetWs = peer.workspace;
       for (const other of activeSockets) {
         if (other !== peer && other.authenticated && other.workspace === targetWs) {
           try {

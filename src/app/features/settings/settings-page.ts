@@ -256,25 +256,27 @@ export type SettingsTab = 'profile' | 'team' | 'security';
         <div class="space-y-5">
           <!-- Kompakt Rol Test & Yeni Kullanıcı Barı -->
           <section class="odv-card flex flex-wrap items-center justify-between gap-3 p-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                Aktif Görünüm Rolü Testi:
-              </span>
-              @for (r of staffRoles; track r.id) {
-                <button
-                  type="button"
-                  (click)="switchActiveRole(r.id)"
-                  class="rounded-xl px-3 py-1.5 text-xs font-bold transition"
-                  [class]="
-                    auth.staffRole() === r.id
-                      ? 'bg-violet-600 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
-                  "
-                >
-                  {{ r.label }}
-                </button>
-              }
-            </div>
+            @if (subs.canSimulate() || auth.staffRole() === 'owner') {
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-extrabold text-slate-700 dark:text-slate-200">
+                  Aktif Görünüm Rolü Testi:
+                </span>
+                @for (r of staffRoles; track r.id) {
+                  <button
+                    type="button"
+                    (click)="switchActiveRole(r.id)"
+                    class="rounded-xl px-3 py-1.5 text-xs font-bold transition"
+                    [class]="
+                      auth.staffRole() === r.id
+                        ? 'bg-violet-600 text-white shadow-xs'
+                        : 'bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800 dark:text-slate-300'
+                    "
+                  >
+                    {{ r.label }}
+                  </button>
+                }
+              </div>
+            }
 
             <button
               type="button"
@@ -746,7 +748,15 @@ export class SettingsPage {
         unitSystem: 'metric',
         notifications: notifMap,
       };
-      this.api.savePracticeSettings(payload).subscribe();
+      this.api.savePracticeSettings(payload).subscribe({
+        next: () => this.notify.success('Muayenehane ayarlarınız kaydedildi.'),
+        error: () =>
+          this.notify.warning(
+            'Ayarlar yalnızca bu cihazda kaydedildi',
+            'Sunucuya bağlanılamadığı için değişiklikler yerelde saklandı.',
+          ),
+      });
+      return;
     }
 
     this.notify.success('Muayenehane ayarlarınız kaydedildi.');
@@ -787,7 +797,7 @@ export class SettingsPage {
     a.href = url;
     a.download = `odivondiet-klinik-yedek-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
     this.notify.success('Klinik veri yedeği (JSON) indirildi.');
   }
 
@@ -811,19 +821,47 @@ export class SettingsPage {
         plans?: unknown[];
         consultations?: unknown[];
         labs?: unknown[];
+        medications?: unknown[];
+        supplements?: unknown[];
+        glp1Profiles?: unknown[];
       };
-      if (!Array.isArray(parsed.clients)) {
-        this.notify.warning('Geçersiz yedek dosyası', 'JSON dosyasında danışan listesi bulunamadı.');
+      const isObj = (v: unknown): v is Record<string, unknown> =>
+        typeof v === 'object' && v !== null && !Array.isArray(v);
+      const clients = parsed.clients;
+      const validClients =
+        Array.isArray(clients) &&
+        clients.every(
+          (c) =>
+            isObj(c) &&
+            typeof c['id'] === 'string' &&
+            typeof c['firstName'] === 'string' &&
+            typeof c['lastName'] === 'string',
+        );
+      if (!validClients) {
+        this.notify.warning(
+          'Geçersiz yedek dosyası',
+          'JSON dosyasında geçerli bir danışan listesi (id, ad, soyad) bulunamadı.',
+        );
         return;
       }
-      this.diet.clients.set(parsed.clients as never);
+      const ok = await this.notify.confirm({
+        title: 'Mevcut klinik verilerinin üzerine yazılsın mı?',
+        text: `${clients.length} danışan ve ilişkili kayıtlar içe aktarılacak; mevcut yerel veriler değiştirilecek.`,
+        confirmText: 'İçe aktar',
+        tone: 'danger',
+      });
+      if (!ok) return;
+      this.diet.clients.set(clients as never);
       if (Array.isArray(parsed.measurements)) this.diet.measurements.set(parsed.measurements as never);
       if (Array.isArray(parsed.plans)) this.diet.plans.set(parsed.plans as never);
       if (Array.isArray(parsed.consultations)) this.diet.consultations.set(parsed.consultations as never);
       if (Array.isArray(parsed.labs)) this.diet.labs.set(parsed.labs as never);
+      if (Array.isArray(parsed.medications)) this.diet.medications.set(parsed.medications as never);
+      if (Array.isArray(parsed.supplements)) this.diet.supplements.set(parsed.supplements as never);
+      if (Array.isArray(parsed.glp1Profiles)) this.diet.glp1Profiles.set(parsed.glp1Profiles as never);
       this.notify.success(
         'Klinik yedek dosyası yüklendi',
-        `${parsed.clients.length} danışan ve ilişkili klinik kayıtlar başarıyla içe aktarıldı.`,
+        `${clients.length} danışan ve ilişkili klinik kayıtlar başarıyla içe aktarıldı.`,
       );
     } catch {
       this.notify.error('Yedek dosyası okunamadı', 'Lütfen geçerli bir OdivonDiet JSON yedeği seçin.');
@@ -833,6 +871,7 @@ export class SettingsPage {
   }
 
   switchActiveRole(role: ClinicStaffRole): void {
+    if (!this.subs.canSimulate() && this.auth.staffRole() !== 'owner') return;
     this.auth.setStaffRole(role);
     const def = staffRoleById(role);
     this.notify.info(
@@ -892,7 +931,14 @@ export class SettingsPage {
     }
   }
 
-  deleteMember(id: string, name: string): void {
+  async deleteMember(id: string, name: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Ekip üyesi silinsin mi?',
+      text: `${name} kullanıcısı klinik ekibinden kaldırılacak.`,
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
     this.auth.removeStaffMember(id);
     this.notify.info('Kullanıcı silindi', name);
   }
@@ -937,7 +983,14 @@ export class SettingsPage {
     }
   }
 
-  removePinConfig(): void {
+  async removePinConfig(): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Ekran kilidi kaldırılsın mı?',
+      text: 'KVKK PIN koruması devre dışı bırakılacak.',
+      confirmText: 'Kaldır',
+      tone: 'danger',
+    });
+    if (!ok) return;
     this.screenLock.removePin();
     this.pinDraft.set('');
     this.notify.info('Ekran kilidi kaldırıldı', 'PIN koruması devre dışı bırakıldı.');

@@ -164,6 +164,7 @@ export class RemoteWorkspaceSync<T extends SyncData> {
     this.base = workspace ? loadWorkspacePart<SyncData>(workspace, `${this.options.part}:base`) : null;
     if (this.pushTimer) clearTimeout(this.pushTimer);
     this.pushTimer = null;
+    this.pushing = false;
     this.pushAgain = false;
     this.pulling = null;
     if (workspace) void this.pull();

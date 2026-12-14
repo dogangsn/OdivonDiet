@@ -1140,7 +1140,7 @@ export function toSlug(text: string): string {
                   <button
                     type="button"
                     class="odv-btn-ghost !px-2.5 !text-xs"
-                    (click)="engage.removeBranch(b.id)"
+                    (click)="confirmRemoveBranch(b.id, b.name)"
                   >
                     Sil
                   </button>
@@ -1426,7 +1426,25 @@ export class SitePage {
     });
   }
 
+  async confirmRemoveBranch(id: string, name: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Şube silinsin mi?',
+      text: `${name} şubesi listeden kaldırılacak.`,
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    await this.run(() => this.engage.removeBranch(id));
+  }
+
   async removePost(id: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Yazı silinsin mi?',
+      text: 'Bu blog/tarif yazısı kalıcı olarak kaldırılacak.',
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
     await this.run(() => this.engage.deletePost(id));
   }
 

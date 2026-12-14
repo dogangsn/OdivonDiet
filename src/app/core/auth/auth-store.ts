@@ -115,6 +115,10 @@ export class AuthStore {
         }
       });
     });
+    effect(() => {
+      this.session();
+      untracked(() => this.staffMembers.set(this.restoreStaff()));
+    });
   }
 
   canAccessPath(path: string): boolean {
@@ -180,9 +184,10 @@ export class AuthStore {
       email,
       demo: false,
       sample: false,
-      specialty,
+      specialty: matchedStaff?.specialty || specialty,
       licenseNo,
       role: 'dietitian',
+      staffRole: matchedStaff?.role ?? 'owner',
       createdAt,
     });
   }
@@ -218,13 +223,8 @@ export class AuthStore {
         demo = false;
       } catch (err) {
         if (err instanceof PortalAccessError) throw err;
-        // Fallback: if the client exists locally or is logging in via a dietitian-issued ODV-XXXX portal password
         if (localMatch) {
           ({ clientId, workspace } = localMatch);
-        } else if (/^ODV-\d{4,}$/i.test(password.trim())) {
-          clientId = 'c-1';
-          workspace = SAMPLE_WORKSPACE;
-          name = email.split('@')[0] || 'Danışan';
         } else {
           throw err;
         }
@@ -506,11 +506,16 @@ export class AuthStore {
     this.persistStaff(next);
   }
 
+  private staffStorageKeyFor(session: AppSession | null): string {
+    if (!session || isSampleSession(session)) return this.staffStorageKey;
+    return `${this.staffStorageKey}:${session.email.trim().toLowerCase()}`;
+  }
+
   private persistStaff(list: ClinicStaffMember[]): void {
     try {
       // Security: never persist plaintext temporary passwords to localStorage.
       const sanitized = list.map(({ tempPassword: _redacted, ...rest }) => rest);
-      localStorage.setItem(this.staffStorageKey, JSON.stringify(sanitized));
+      localStorage.setItem(this.staffStorageKeyFor(this.session()), JSON.stringify(sanitized));
     } catch {
       // keep in memory
     }
@@ -519,9 +524,10 @@ export class AuthStore {
 
   private restoreStaff(): ClinicStaffMember[] {
     const currentSession = this.session();
+    const key = this.staffStorageKeyFor(currentSession);
     try {
       const parsed = JSON.parse(
-        localStorage.getItem(this.staffStorageKey) ?? 'null',
+        localStorage.getItem(key) ?? 'null',
       ) as ClinicStaffMember[] | null;
       if (parsed && parsed.length) {
         if (currentSession && !isSampleSession(currentSession)) {

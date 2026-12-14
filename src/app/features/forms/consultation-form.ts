@@ -3,7 +3,7 @@ import { Component, computed, effect, inject, signal, untracked } from '@angular
 import { FormField, form, required, submit } from '@angular/forms/signals';
 import { DietStore } from '../../core/data/diet-store';
 import { Notify } from '../../core/notify/notify';
-import { isoDate } from '../../domain/diet-calc';
+import { buildVideoRoomUrl, isoDate, safeMeetingUrl } from '../../domain/diet-calc';
 import { CHANNEL_ICONS, CHANNEL_LABELS, ConsultationChannel } from '../../domain/diet.models';
 import { SlideOver } from '../../shared/ui/slide-over';
 import { QuickActions } from './quick-actions';
@@ -14,6 +14,7 @@ interface ScheduleDraft {
   time: string;
   channel: ConsultationChannel;
   notes: string;
+  meetingUrl: string;
 }
 
 interface CompleteDraft {
@@ -196,6 +197,30 @@ const CLINIC_TIME_SLOTS = [
             }
           </div>
         </div>
+        @if (schedule().channel === 'video') {
+          <div class="space-y-1.5 rounded-xl border border-violet-200/70 bg-violet-50/40 p-3.5 dark:border-violet-900/50 dark:bg-violet-950/20">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="odv-label !mb-0">Online Video Görüşme Odası (Telehealth)</span>
+              <button
+                type="button"
+                class="text-xs font-bold text-violet-700 hover:underline dark:text-violet-300"
+                (click)="generateVideoRoom()"
+              >
+                Otomatik Oda Oluştur
+              </button>
+            </div>
+            <input
+              class="odv-input text-xs"
+              type="url"
+              [formField]="sf.meetingUrl"
+              placeholder="https://meet.jit.si/OdivonDiet-... (veya Zoom / Google Meet linki)"
+              aria-label="Video görüşme bağlantısı"
+            />
+            <p class="text-[11px] text-slate-500">
+              Boş bırakırsanız kayıt sırasında otomatik güvenli Jitsi video odası oluşturulur ve danışan portalında "Görüşmeye Katıl" butonu açılır.
+            </p>
+          </div>
+        }
         <label class="block">
           <span class="odv-label">Randevu gündemi & ön hazırlık notu</span>
           <textarea
@@ -243,6 +268,30 @@ const CLINIC_TIME_SLOTS = [
           </div>
           <span class="odv-hint">{{ adherenceText() }}</span>
         </div>
+        @if (schedule().channel === 'video') {
+          <div class="space-y-1.5 rounded-xl border border-violet-200/70 bg-violet-50/40 p-3.5 dark:border-violet-900/50 dark:bg-violet-950/20">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="odv-label !mb-0">Online Video Görüşme Odası (Telehealth)</span>
+              <button
+                type="button"
+                class="text-xs font-bold text-violet-700 hover:underline dark:text-violet-300"
+                (click)="generateVideoRoom()"
+              >
+                Otomatik Oda Oluştur
+              </button>
+            </div>
+            <input
+              class="odv-input text-xs"
+              type="url"
+              [formField]="sf.meetingUrl"
+              placeholder="https://meet.jit.si/OdivonDiet-... (veya Zoom / Google Meet linki)"
+              aria-label="Video görüşme bağlantısı"
+            />
+            <p class="text-[11px] text-slate-500">
+              Boş bırakırsanız kayıt sırasında otomatik güvenli Jitsi video odası oluşturulur ve danışan portalında "Görüşmeye Katıl" butonu açılır.
+            </p>
+          </div>
+        }
         <label class="block">
           <span class="odv-label">Görüşme notları <b class="text-rose-500">*</b></span>
           <textarea
@@ -376,6 +425,11 @@ export class ConsultationForm {
     this.schedule.update((v) => ({ ...v, channel }));
   }
 
+  generateVideoRoom(): void {
+    const seed = `${this.schedule().clientId || 'seans'}-${Date.now().toString(36)}`;
+    this.schedule.update((v) => ({ ...v, meetingUrl: buildVideoRoomUrl(seed) }));
+  }
+
   setAdherence(adherence: number): void {
     this.complete.update((v) => ({ ...v, adherence }));
   }
@@ -383,14 +437,33 @@ export class ConsultationForm {
   saveSchedule(): void {
     void submit(this.sf, async () => {
       const v = this.schedule();
+      const dt = new Date(`${v.date}T${v.time}`);
+      if (Number.isNaN(dt.getTime())) {
+        this.notify.warning('Geçersiz tarih veya saat', 'Lütfen geçerli bir randevu tarihi ve saati seçin.');
+        return;
+      }
+      const conflict = this.daySlots().find((s) => s.time === v.time && s.bookedBy);
+      if (conflict?.bookedBy) {
+        const proceed = await this.notify.confirm({
+          title: 'Bu saatte başka bir görüşme var',
+          text: `${v.date} ${v.time} saatinde ${conflict.bookedBy} için planlı görüşme görünüyor. Yine de eklensin mi?`,
+          confirmText: 'Yine de planla',
+        });
+        if (!proceed) return;
+      }
+      const meetingUrl =
+        v.channel === 'video'
+          ? (safeMeetingUrl(v.meetingUrl, `${v.clientId}-${Date.now().toString(36)}`) ?? undefined)
+          : undefined;
       this.store.addConsultation({
         clientId: v.clientId,
-        at: new Date(`${v.date}T${v.time}`).toISOString(),
+        at: dt.toISOString(),
         channel: v.channel,
         status: 'scheduled',
         adherence: null,
         notes: v.notes.trim(),
         nextAction: '',
+        ...(meetingUrl ? { meetingUrl } : {}),
       });
       this.notify.success(
         'Görüşme planlandı',
@@ -412,6 +485,13 @@ export class ConsultationForm {
   }
 
   private emptySchedule(): ScheduleDraft {
-    return { clientId: '', date: isoDate(new Date()), time: '10:00', channel: 'clinic', notes: '' };
+    return {
+      clientId: '',
+      date: isoDate(new Date()),
+      time: '10:00',
+      channel: 'clinic',
+      notes: '',
+      meetingUrl: '',
+    };
   }
 }

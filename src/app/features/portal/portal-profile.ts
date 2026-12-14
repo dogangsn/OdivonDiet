@@ -2,14 +2,16 @@ import { DatePipe } from '@angular/common';
 import { Component, computed, inject } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { MemberPortal } from '../../core/data/member-portal';
+import { safeMeetingUrl } from '../../domain/diet-calc';
 import { ACTIVITY_LABELS, CHANNEL_ICONS, CHANNEL_LABELS, PROGRAM_LABELS } from '../../domain/diet.models';
 import { Avatar } from '../../shared/ui/avatar';
 import { PageHeader } from '../../shared/ui/page-header';
 import { ConsentCard } from './consent-card';
+import { PortalIntakeCard } from './portal-intake-card';
 
 @Component({
   selector: 'app-portal-profile',
-  imports: [PageHeader, Avatar, ConsentCard, DatePipe, RouterLink],
+  imports: [PageHeader, Avatar, ConsentCard, PortalIntakeCard, DatePipe, RouterLink],
   template: `
     @if (member.view(); as v) {
       <div class="animate-fade-up space-y-6">
@@ -36,6 +38,10 @@ import { ConsentCard } from './consent-card';
         } @else {
           <app-consent-card />
         }
+
+        <div id="anamnez">
+          <app-intake-form-card [clientId]="v.client.id" mode="member" />
+        </div>
 
         <div class="grid gap-6 lg:grid-cols-2">
           <section class="odv-card p-5">
@@ -90,6 +96,19 @@ import { ConsentCard } from './consent-card';
                       }
                     </div>
                     <span class="text-xs text-slate-500">{{ channelLabels[c.channel] }}</span>
+                    @if (c.status === 'scheduled' && c.channel === 'video' && meetingUrl(c.meetingUrl, c.id); as url) {
+                      <div class="mt-1.5">
+                        <a
+                          [href]="url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="odv-btn-primary !min-h-7 !px-3 text-xs"
+                        >
+                          <span class="material-symbols-rounded !text-base" aria-hidden="true">videocam</span>
+                          Görüşmeye Katıl
+                        </a>
+                      </div>
+                    }
                     @if (c.nextAction) {
                       <p class="mt-1 text-xs font-semibold text-violet-600 dark:text-violet-300">Öneri: {{ c.nextAction }}</p>
                     }
@@ -112,4 +131,5 @@ export class PortalProfile {
   readonly channelIcons = CHANNEL_ICONS;
   readonly channelLabels = CHANNEL_LABELS;
   readonly consultations = computed(() => this.member.consultations().slice(0, 8));
+  readonly meetingUrl = safeMeetingUrl;
 }

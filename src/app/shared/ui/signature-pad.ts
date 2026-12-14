@@ -5,7 +5,7 @@ import { Component, ElementRef, afterNextRender, output, signal, viewChild } fro
   selector: 'app-signature-pad',
   host: { class: 'block' },
   template: `
-    <div class="relative rounded-xl border-2 border-dashed border-slate-300 bg-white dark:border-slate-600 dark:bg-slate-950">
+    <div class="relative rounded-xl border-2 border-dashed border-slate-300 bg-white dark:border-slate-600">
       <canvas
         #canvas
         class="block h-40 w-full touch-none cursor-crosshair"
@@ -56,6 +56,10 @@ export class SignaturePad {
   }
 
   start(e: PointerEvent): void {
+    const el = this.canvas().nativeElement;
+    if (!this.ctx || el.width === 0 || el.height === 0) {
+      this.setup();
+    }
     if (!this.ctx) return;
     this.drawing = true;
     (e.target as HTMLElement).setPointerCapture?.(e.pointerId);

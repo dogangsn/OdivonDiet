@@ -1,6 +1,8 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { ActivatedRoute, RouterLink } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import { ClientPaymentRecord, FinanceStore } from '../../core/finance/finance-store';
 import { Notify } from '../../core/notify/notify';
 import { isoDate } from '../../domain/diet-calc';
@@ -210,15 +212,16 @@ import { isoDate } from '../../domain/diet-calc';
 })
 export class PaymentCheckoutPage {
   private readonly finance = inject(FinanceStore);
+  private readonly http = inject(HttpClient, { optional: true });
   private readonly notify = inject(Notify);
   private readonly route = inject(ActivatedRoute);
 
   readonly token = input<string | undefined>('');
   readonly chosenInstallment = signal<1 | 3 | 6>(1);
   readonly cardHolder = signal<string>('');
-  readonly cardNumber = signal<string>('4543 6012 8890 1042');
-  readonly cardExpiry = signal<string>('09/29');
-  readonly cardCvv = signal<string>('482');
+  readonly cardNumber = signal<string>('');
+  readonly cardExpiry = signal<string>('');
+  readonly cardCvv = signal<string>('');
   private readonly remotePaidReceipt = signal<string | null>(null);
 
   readonly payment = computed<ClientPaymentRecord | undefined>(() => {
@@ -259,6 +262,26 @@ export class PaymentCheckoutPage {
   });
 
   completePayment(token: string): void {
+    const holder = this.cardHolder().trim();
+    const digits = this.cardNumber().replace(/\D/g, '');
+    const expiry = this.cardExpiry().trim();
+    const cvv = this.cardCvv().replace(/\D/g, '');
+    if (holder.length < 3) {
+      this.notify.warning('Kart sahibi eksik', 'Lütfen kart üzerindeki ad soyad bilgisini girin.');
+      return;
+    }
+    if (digits.length < 15 || digits.length > 19) {
+      this.notify.warning('Geçersiz kart numarası', 'Lütfen 16 haneli geçerli bir kart numarası girin.');
+      return;
+    }
+    if (!/^(0[1-9]|1[0-2])\/\d{2}$/.test(expiry)) {
+      this.notify.warning('Geçersiz son kullanma tarihi', 'Lütfen AA/YY formatında girin (Örn. 09/29).');
+      return;
+    }
+    if (cvv.length < 3 || cvv.length > 4) {
+      this.notify.warning('Geçersiz güvenlik kodu', 'Lütfen 3 veya 4 haneli CVC/CVV kodunu girin.');
+      return;
+    }
     const updated = this.finance.markAsPaid(token, 'online_link');
     if (updated) {
       this.notify.success(
@@ -267,8 +290,16 @@ export class PaymentCheckoutPage {
       );
       return;
     }
-    const receipt = `#FTR-2026-${String(Date.now()).slice(-4)}`;
+    const receipt = `#FTR-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
     this.remotePaidReceipt.set(receipt);
+    this.http
+      ?.post(`${environment.apiBaseUrl}/diet/public/pay/${encodeURIComponent(token)}`, {
+        installments: this.chosenInstallment(),
+        cardHolder: holder,
+        last4: digits.slice(-4),
+        receiptNo: receipt,
+      })
+      .subscribe({ error: () => {} });
     this.notify.success(
       'Ödeme onaylandı',
       `Ödemeniz ${receipt} makbuz numarasıyla tamamlandı.`,

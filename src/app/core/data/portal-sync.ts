@@ -1,5 +1,5 @@
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
-import { DestroyRef, Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import type {
@@ -67,6 +67,20 @@ export class PortalSync {
   readonly clinicName = signal('');
 
   constructor() {
+    effect(() => {
+      const active = this.live();
+      const clientId = this.auth.session()?.clientId ?? null;
+      untracked(() => {
+        if (!active || (this.loadedFor && this.loadedFor !== clientId)) {
+          this.stopPolling();
+          this.loadedFor = null;
+          this.pending = null;
+          this.status.set('idle');
+          this.dietitianName.set(null);
+          this.clinicName.set('');
+        }
+      });
+    });
     const off = this.portal.realtime.onPacket((packet) => {
       if (!this.live()) return;
       if (
@@ -139,15 +153,19 @@ export class PortalSync {
     const clientId = this.auth.session()?.clientId;
     if (!this.live() || !clientId || this.status() !== 'ready' || this.loadedFor !== clientId) return;
     try {
-      const [me, messages, tasks, requests, plans] = await Promise.all([
+      const [me, messages, tasks, requests, plans, consultations, measurements] = await Promise.all([
         this.get<PortalMe>('/me'),
         this.get<ApiMessage[]>('/messages?limit=200'),
         this.get<CareTask[]>('/tasks'),
         this.get<ApiRequest[]>('/requests'),
         this.get<MealPlan[]>('/plans'),
+        this.get<ApiConsultation[]>('/consultations').catch(() => null),
+        this.get<Measurement[]>('/measurements').catch(() => null),
       ]);
       this.diet.clients.set([toClient(me.client)]);
       this.diet.plans.set(plans);
+      if (consultations) this.diet.consultations.set(consultations.map(toConsultation));
+      if (measurements) this.diet.measurements.set(measurements);
       this.applyThread(clientId, messages, me.conversation);
       this.portal.tasks.set(tasks);
       this.portal.requests.set(requests.map(toRequest));

@@ -444,7 +444,7 @@ const CASH_WINDOW_DAYS = 21;
                   <button
                     type="button"
                     class="odv-btn-ghost !px-2.5 !text-xs"
-                    (click)="engage.removeWaitlist(w.id)"
+                    (click)="confirmRemoveWaitlist(w.id, w.name)"
                   >
                     Sil
                   </button>
@@ -598,7 +598,19 @@ export class EngagePage {
   }
 
   stars(n: number): string {
-    return '★'.repeat(n) + '☆'.repeat(5 - n);
+    const clamped = Math.max(0, Math.min(5, Math.round(Number.isFinite(n) ? n : 0)));
+    return '★'.repeat(clamped) + '☆'.repeat(5 - clamped);
+  }
+
+  async confirmRemoveWaitlist(id: string, name: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Bekleme listesinden silinsin mi?',
+      text: `${name} bekleme listesinden kaldırılacak.`,
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    await this.engage.removeWaitlist(id);
   }
 
   setComment(id: string, value: string): void {

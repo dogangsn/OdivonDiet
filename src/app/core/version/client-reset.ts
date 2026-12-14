@@ -17,7 +17,7 @@ const PRESERVED_KEYS = [
   'odivon:cookie-consent',
   'odivon:pending-ref',
 ];
-const PRESERVED_PREFIXES = ['odivon:sub:', 'odivon:ws:', 'odivon:legal:'];
+const PRESERVED_PREFIXES = ['odivon:sub:', 'odivon:ws:', 'odivon:legal:', 'odivon:staff:', 'odivon:screen-lock:'];
 
 /** Bu domaine ait tüm çerezleri (path ve domain varyasyonlarıyla) siler. */
 export function clearCookies(doc: Document = document): void {
@@ -81,12 +81,36 @@ export async function clearCaches(): Promise<void> {
  * farklıysa çerez/önbellek/oturum temizlenir ve kullanıcı login sayfasına yönlendirilir.
  * Dönüş değeri true ise yönlendirme başlatılmıştır; uygulama başlatılmamalıdır.
  */
+const PUBLIC_PREFIXES = [
+  '/login',
+  '/portal/login',
+  '/tanitim',
+  '/k/',
+  '/checkup',
+  '/pay/',
+  '/yasal',
+  '/diyetisyen-programi',
+  '/danisan-takip-programi',
+  '/beslenme-plani-yazilimi',
+  '/online-diyet-yazilimi',
+];
+
+function isPublicPath(pathname: string): boolean {
+  return PUBLIC_PREFIXES.some((p) => pathname === p || pathname.startsWith(p));
+}
+
 export function resetClientIfNewBuild(): boolean {
   let previous: string | null = null;
   let hadSession = false;
+  let wasMember = false;
   try {
     previous = localStorage.getItem(BUILD_STORAGE_KEY);
-    hadSession = localStorage.getItem('odivon:session') !== null;
+    const rawSession = localStorage.getItem('odivon:session');
+    hadSession = rawSession !== null;
+    if (rawSession) {
+      const parsed = JSON.parse(rawSession) as { role?: string } | null;
+      wasMember = parsed?.role === 'member';
+    }
   } catch {
     return false;
   }
@@ -104,8 +128,12 @@ export function resetClientIfNewBuild(): boolean {
   clearClientState();
   localStorage.setItem(BUILD_STORAGE_KEY, BUILD_INFO.buildId);
   localStorage.setItem(UPDATED_FLAG_KEY, BUILD_INFO.version);
-  if (location.pathname !== '/login') {
-    location.replace('/login');
+  if (!hadSession || isPublicPath(location.pathname)) {
+    return false;
+  }
+  const target = wasMember ? '/portal/login' : '/login';
+  if (location.pathname !== target) {
+    location.replace(target);
     return true;
   }
   return false;

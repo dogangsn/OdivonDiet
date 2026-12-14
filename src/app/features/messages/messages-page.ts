@@ -1,6 +1,7 @@
 import { DatePipe } from '@angular/common';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { Router } from '@angular/router';
+import { AuthStore } from '../../core/auth/auth-store';
 import { PortalStore } from '../../core/data/portal-store';
 import { isSameDay } from '../../domain/diet-calc';
 import { Message, PORTAL_ACCESS_LABELS } from '../../domain/portal.models';
@@ -166,14 +167,16 @@ import { ChatThread } from './chat-thread';
                 {{ c.openRequests }} açık talep</span
               >
             </div>
-            <button
-              type="button"
-              class="odv-btn-ghost hidden md:inline-flex !py-1.5 !text-xs"
-              (click)="portal.simulateIncomingRealtimeReply(c.clientId, 'dietitian')"
-              title="Anlık soket üzerinden danışan yazıyor ve mesaj gelişini test et"
-            >
-              <span class="material-symbols-rounded !text-sm">bolt</span>Canlı Soket Testi
-            </button>
+            @if (auth.session()?.demo) {
+              <button
+                type="button"
+                class="odv-btn-ghost hidden md:inline-flex !py-1.5 !text-xs"
+                (click)="portal.simulateIncomingRealtimeReply(c.clientId, 'dietitian')"
+                title="Anlık soket üzerinden danışan yazıyor ve mesaj gelişini test et"
+              >
+                <span class="material-symbols-rounded !text-sm" aria-hidden="true">bolt</span>Canlı Soket Testi
+              </button>
+            }
             <button type="button" class="odv-btn-soft hidden sm:inline-flex" (click)="qa.open('task', c.clientId)">
               <span class="material-symbols-rounded !text-base">add_task</span>Görev ata
             </button>
@@ -209,6 +212,7 @@ import { ChatThread } from './chat-thread';
 export class MessagesPage {
   /** `?client=` query parameter, bound by the router. */
   readonly client = input<string>();
+  readonly auth = inject(AuthStore);
   readonly portal = inject(PortalStore);
   readonly qa = inject(QuickActions);
   private readonly router = inject(Router);

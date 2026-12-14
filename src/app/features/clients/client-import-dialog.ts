@@ -112,7 +112,7 @@ import {
             <div
               class="mt-2 overflow-x-auto rounded-xl border border-slate-200 dark:border-slate-800"
             >
-              <table class="w-full text-left text-xs">
+              <table class="w-full text-start text-xs">
                 <thead class="bg-slate-50 text-slate-500 dark:bg-slate-800/60">
                   <tr>
                     <th class="px-3 py-2">Ad soyad</th>

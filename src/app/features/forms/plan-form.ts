@@ -856,8 +856,13 @@ export class PlanForm {
   }
 
   applyPreset(preset: PlanPresetKey): void {
+    const foods = this.store.foods();
+    if (!foods.length) {
+      this.notify.warning('Besin kütüphanesi boş', 'Hazır şablon uygulamak için önce besin ekleyin.');
+      return;
+    }
     const f = (id: string, portions: number, alt?: string) => {
-      const found = this.store.foods().find((x) => x.id === id) ?? this.store.foods()[0];
+      const found = foods.find((x) => x.id === id) ?? foods[0];
       return scaleFoodItem(found, portions, alt);
     };
 
@@ -972,7 +977,7 @@ export class PlanForm {
       if (food) {
         list[itemIdx] = scaleFoodItem(food, nextPortions, current.alternative);
       } else {
-        const factor = nextPortions / current.portions;
+        const factor = current.portions > 0 ? nextPortions / current.portions : 1;
         list[itemIdx] = {
           ...current,
           portions: nextPortions,

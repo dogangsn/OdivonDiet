@@ -150,11 +150,14 @@ const NAV_GROUPS: readonly PortalNavGroup[] = [
             Diyetisyeniniz: <strong class="text-slate-800 dark:text-slate-200">{{ dietitianName() }}</strong>
           </p>
           <div class="ms-auto flex items-center gap-1">
+            <a routerLink="/portal/meals" class="odv-icon-btn lg:hidden" aria-label="Öğün günlüğüm">
+              <span class="material-symbols-rounded" aria-hidden="true">photo_camera</span>
+            </a>
             <a routerLink="/portal/requests" class="odv-icon-btn lg:hidden" aria-label="Taleplerim">
-              <span class="material-symbols-rounded">inbox</span>
+              <span class="material-symbols-rounded" aria-hidden="true">inbox</span>
             </a>
             <a routerLink="/portal/profile" class="odv-icon-btn lg:hidden" aria-label="Profilim">
-              <span class="material-symbols-rounded">person</span>
+              <span class="material-symbols-rounded" aria-hidden="true">person</span>
             </a>
             <button
               type="button"

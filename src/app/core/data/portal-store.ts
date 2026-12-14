@@ -676,8 +676,15 @@ export class PortalStore {
       override?.channel || request.preferredChannel || 'video';
 
     const [hhStr, mmStr] = timeStr.split(':');
+    const hh = Number(hhStr);
+    const mm = Number(mmStr);
     const dt = new Date(`${dateIso}T12:00:00`);
-    dt.setHours(Number(hhStr) || 14, Number(mmStr) || 0, 0, 0);
+    dt.setHours(
+      Number.isFinite(hh) && hh >= 0 && hh <= 23 ? hh : 14,
+      Number.isFinite(mm) && mm >= 0 && mm <= 59 ? mm : 0,
+      0,
+      0,
+    );
     const at = dt.toISOString();
 
     this.diet.addConsultation({
@@ -691,10 +698,11 @@ export class PortalStore {
     });
     const latestConsultation = this.diet.consultations().at(-1);
     if (latestConsultation) {
+      const { notes: _privateNotes, ...publicConsultation } = latestConsultation;
       this.realtime.publish({
         type: 'consultation:new',
         workspace: this.loadedWorkspace ?? SAMPLE_WORKSPACE,
-        consultation: latestConsultation,
+        consultation: { ...publicConsultation, notes: '' },
       });
     }
 

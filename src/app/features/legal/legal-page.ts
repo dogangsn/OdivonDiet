@@ -63,7 +63,7 @@ export function textParts(text: string): TextPart[] {
               <li>
                 <button
                   type="button"
-                  class="block w-full rounded-lg px-3 py-2 text-left font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-900"
+                  class="block w-full rounded-lg px-3 py-2 text-start font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-900"
                   (click)="cookiePrefs()"
                 >
                   Çerez tercihleri
@@ -96,7 +96,7 @@ export function textParts(text: string): TextPart[] {
                     </p>
                   }
                   @if (s.bullets?.length) {
-                    <ul class="mt-2 list-disc space-y-1 pl-5 text-sm leading-relaxed">
+                    <ul class="mt-2 list-disc space-y-1 ps-5 text-sm leading-relaxed">
                       @for (b of s.bullets; track $index) {
                         <li>
                           @for (part of parts(b); track $index) {

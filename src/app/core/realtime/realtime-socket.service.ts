@@ -276,7 +276,7 @@ export class RealtimeSocketService {
       return;
     }
     if (packet.type === 'message:new') {
-      if (packet.message.author !== 'system') {
+      if (packet.workspace === this.currentWorkspace && packet.message.author !== 'system') {
         this.clearTyping(packet.message.clientId, packet.message.author);
       }
     }

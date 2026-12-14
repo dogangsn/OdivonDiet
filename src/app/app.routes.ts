@@ -37,6 +37,30 @@ export const routes: Routes = [
     loadComponent: () => import('./features/landing/landing-page').then((m) => m.LandingPage),
   },
   {
+    path: 'diyetisyen-programi',
+    title: 'Diyetisyen Programı & Klinik Yönetim Yazılımı · OdivonDiet',
+    loadComponent: () => import('./features/seo/seo-landing-page').then((m) => m.SeoLandingPage),
+    data: { seoSlug: 'diyetisyen-programi' },
+  },
+  {
+    path: 'danisan-takip-programi',
+    title: 'Danışan Takip Programı, Dijital Anamnez & InBody Analizi · OdivonDiet',
+    loadComponent: () => import('./features/seo/seo-landing-page').then((m) => m.SeoLandingPage),
+    data: { seoSlug: 'danisan-takip-programi' },
+  },
+  {
+    path: 'beslenme-plani-yazilimi',
+    title: 'Beslenme Planı & 24 Saatlik Tüketim Analizi Yazılımı · OdivonDiet',
+    loadComponent: () => import('./features/seo/seo-landing-page').then((m) => m.SeoLandingPage),
+    data: { seoSlug: 'beslenme-plani-yazilimi' },
+  },
+  {
+    path: 'online-diyet-yazilimi',
+    title: 'Online Diyet, Grup Programları & Mobil Danışan Portalı · OdivonDiet',
+    loadComponent: () => import('./features/seo/seo-landing-page').then((m) => m.SeoLandingPage),
+    data: { seoSlug: 'online-diyet-yazilimi' },
+  },
+  {
     path: 'checkup',
     title: 'Ücretsiz Metabolik Yaş & İnsülin Direnci Risk Testi · OdivonDiet',
     loadComponent: () =>
@@ -174,6 +198,11 @@ export const routes: Routes = [
         path: 'engage',
         title: 'Danışan etkileşimi · OdivonDiet',
         loadComponent: () => import('./features/engage/engage-page').then((m) => m.EngagePage),
+      },
+      {
+        path: 'cohorts',
+        title: 'Grup Programları & Kohortlar · OdivonDiet',
+        loadComponent: () => import('./features/cohorts/cohorts-page').then((m) => m.CohortsPage),
       },
       {
         path: 'site',

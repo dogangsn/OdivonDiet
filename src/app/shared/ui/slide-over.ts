@@ -19,6 +19,7 @@ import { Notify } from '../../core/notify/notify';
         [attr.aria-label]="title()"
         tabindex="-1"
         (keydown.tab)="trapFocus($event)"
+        (keydown.shift.tab)="trapFocus($event)"
         class="animate-slide-in fixed inset-y-0 end-0 z-50 flex w-full flex-col overflow-hidden border-s border-slate-200 bg-white shadow-2xl outline-none dark:border-slate-800 dark:bg-slate-900 sm:m-2 sm:rounded-2xl sm:border"
         [class.sm:max-w-3xl]="wide()"
         [class.sm:max-w-xl]="!wide()"
@@ -109,7 +110,7 @@ export class SlideOver {
   }
 
   async requestClose(): Promise<void> {
-    if (!this.open()) return;
+    if (!this.open() || this.notify.pending()) return;
     if (this.dirty()) {
       const confirmed = await this.notify.confirm({
         title: 'Kaydedilmemiş değişiklikler',
@@ -129,7 +130,7 @@ export class SlideOver {
     if (!root) return;
     const nodes = [
       ...root.querySelectorAll<HTMLElement>(
-        'button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
+        'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])',
       ),
     ];
     if (!nodes.length) return;

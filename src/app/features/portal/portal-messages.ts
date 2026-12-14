@@ -1,4 +1,5 @@
 import { Component, computed, inject } from '@angular/core';
+import { AuthStore } from '../../core/auth/auth-store';
 import { MemberPortal } from '../../core/data/member-portal';
 import { PortalStore } from '../../core/data/portal-store';
 import { Avatar } from '../../shared/ui/avatar';
@@ -24,13 +25,15 @@ import { ChatThread } from '../messages/chat-thread';
             </div>
             <p class="text-[11px] text-slate-500">Anlık soket bağlantısı aktif · Genellikle iş günleri içinde yanıt verir</p>
           </div>
-          <button
-            type="button"
-            class="odv-btn-ghost hidden sm:inline-flex !py-1.5 !text-xs"
-            (click)="portal.simulateIncomingRealtimeReply(clientId, 'member')"
-          >
-            <span class="material-symbols-rounded !text-sm">bolt</span>Canlı Yanıt Testi
-          </button>
+          @if (auth.session()?.demo) {
+            <button
+              type="button"
+              class="odv-btn-ghost hidden sm:inline-flex !py-1.5 !text-xs"
+              (click)="portal.simulateIncomingRealtimeReply(clientId, 'member')"
+            >
+              <span class="material-symbols-rounded !text-sm" aria-hidden="true">bolt</span>Canlı Yanıt Testi
+            </button>
+          }
         </header>
         <app-chat-thread class="min-h-0 flex-1" [clientId]="clientId" viewer="member" />
       </div>
@@ -41,6 +44,7 @@ import { ChatThread } from '../messages/chat-thread';
   `,
 })
 export class PortalMessages {
+  readonly auth = inject(AuthStore);
   readonly member = inject(MemberPortal);
   readonly portal = inject(PortalStore);
   readonly dietitian = computed(() => (this.member.live() ? (this.member.dietitianName() ?? 'Diyetisyeniniz') : 'Dyt. Deniz Arslan'));

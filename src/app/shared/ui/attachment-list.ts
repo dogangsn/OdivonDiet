@@ -15,7 +15,8 @@ import { Attachment } from '../../domain/portal.models';
               type="button"
               class="block overflow-hidden rounded-xl border border-black/5 bg-slate-100 focus-visible:outline-3 focus-visible:outline-violet-400 dark:bg-slate-800"
               [attr.aria-label]="item.name + ' görselini büyüt'"
-              (click)="preview.set(item)"
+              [disabled]="!safeUrl(item.url)"
+              (click)="safeUrl(item.url) && preview.set(item)"
             >
               @if (safeUrl(item.url); as url) {
                 <img [src]="url" [alt]="item.name" class="size-28 object-cover" />
@@ -58,37 +59,40 @@ import { Attachment } from '../../domain/portal.models';
     }
 
     @if (preview(); as item) {
-      <div
-        class="fixed inset-0 z-[70] grid place-items-center bg-slate-950/85 p-4"
-        role="dialog"
-        aria-modal="true"
-        [attr.aria-label]="item.name"
-        (click)="preview.set(null)"
-      >
-        <img
-          [src]="item.url"
-          [alt]="item.name"
-          class="max-h-[85vh] max-w-full rounded-xl object-contain shadow-2xl"
-        />
-        <div class="absolute end-4 top-4 flex gap-2">
-          <a
-            class="odv-icon-btn !bg-white/10 !text-white"
-            [href]="item.url"
-            [attr.download]="item.name"
-            aria-label="İndir"
-            (click)="$event.stopPropagation()"
-            ><span class="material-symbols-rounded">download</span></a
-          >
-          <button
-            type="button"
-            class="odv-icon-btn !bg-white/10 !text-white"
-            aria-label="Kapat"
-            (click)="preview.set(null)"
-          >
-            <span class="material-symbols-rounded">close</span>
-          </button>
+      @if (safeUrl(item.url); as previewUrl) {
+        <div
+          class="fixed inset-0 z-[70] grid place-items-center bg-slate-950/85 p-4"
+          role="dialog"
+          aria-modal="true"
+          [attr.aria-label]="item.name"
+          (click)="preview.set(null)"
+        >
+          <img
+            [src]="previewUrl"
+            [alt]="item.name"
+            class="max-h-[85vh] max-w-full rounded-xl object-contain shadow-2xl"
+          />
+          <div class="absolute end-4 top-4 flex gap-2">
+            <a
+              class="odv-icon-btn !bg-white/10 !text-white"
+              [href]="previewUrl"
+              [attr.download]="item.name"
+              rel="noopener noreferrer"
+              aria-label="İndir"
+              (click)="$event.stopPropagation()"
+              ><span class="material-symbols-rounded" aria-hidden="true">download</span></a
+            >
+            <button
+              type="button"
+              class="odv-icon-btn !bg-white/10 !text-white"
+              aria-label="Kapat"
+              (click)="preview.set(null)"
+            >
+              <span class="material-symbols-rounded" aria-hidden="true">close</span>
+            </button>
+          </div>
         </div>
-      </div>
+      }
     }
   `,
 })

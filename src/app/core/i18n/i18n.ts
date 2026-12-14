@@ -141,7 +141,265 @@ const EN: Record<string, string> = {
   'portal.weighIn': 'Weekly Weigh-in',
 };
 
-const DICTS: Partial<Record<SupportedLang, Record<string, string>>> = { tr: TR, en: EN };
+const TR_NAV: Record<string, string> = {
+  'nav.group.general': 'Genel',
+  'nav.group.clients': 'Danışan takibi',
+  'nav.group.portal': 'Danışan portalı',
+  'nav.group.system': 'Sistem',
+  'nav.aiCopilot': 'AI NutriPilot & Büyüme',
+  'nav.clients': 'Danışanlar',
+  'nav.plans': 'Beslenme planları',
+  'nav.foods': 'Besin & yemekler',
+  'nav.clinicalLab': 'Klinik & Biyobelirteç',
+  'nav.measurements': 'Ölçümler',
+  'nav.consultations': 'Görüşmeler',
+  'nav.reports': 'Raporlar',
+  'nav.crm': 'CRM & Şablonlar',
+  'nav.messages': 'Mesajlar',
+  'nav.engage': 'Danışan etkileşimi',
+  'nav.cohorts': 'Grup programları',
+  'nav.site': 'Klinik web sitesi',
+  'nav.requests': 'Talepler',
+  'nav.tasks': 'Görevler',
+  'nav.finance': 'Finans & Tahsilat',
+  'nav.billing': 'Abonelik',
+  'shell.dietitianPanel': 'Diyetisyen paneli',
+  'shell.skipToContent': 'İçeriğe geç',
+  'shell.moduleGroups': 'Modül Grupları',
+  'shell.expandAll': 'Tümünü Aç',
+  'shell.collapseAll': 'Daralt',
+};
+
+const EN_NAV: Record<string, string> = {
+  'nav.group.general': 'General',
+  'nav.group.clients': 'Client Care',
+  'nav.group.portal': 'Client Portal',
+  'nav.group.system': 'System',
+  'nav.aiCopilot': 'AI NutriPilot & Growth',
+  'nav.clients': 'Clients',
+  'nav.plans': 'Meal Plans',
+  'nav.foods': 'Foods & Recipes',
+  'nav.clinicalLab': 'Clinical & Biomarkers',
+  'nav.measurements': 'Measurements',
+  'nav.consultations': 'Consultations',
+  'nav.reports': 'Reports',
+  'nav.crm': 'CRM & Templates',
+  'nav.messages': 'Messages',
+  'nav.engage': 'Client Engagement',
+  'nav.cohorts': 'Group Programs',
+  'nav.site': 'Clinic Website',
+  'nav.requests': 'Requests',
+  'nav.tasks': 'Tasks',
+  'nav.finance': 'Finance & Billing',
+  'nav.billing': 'Subscription',
+  'shell.dietitianPanel': 'Dietitian Workspace',
+  'shell.skipToContent': 'Skip to content',
+  'shell.moduleGroups': 'Module Groups',
+  'shell.expandAll': 'Expand All',
+  'shell.collapseAll': 'Collapse',
+};
+
+const DE: Record<string, string> = {
+  ...EN,
+  ...EN_NAV,
+  'nav.overview': 'Übersicht',
+  'nav.activity': 'Aktivitäten',
+  'nav.settings': 'Einstellungen',
+  'nav.group.general': 'Allgemein',
+  'nav.group.clients': 'Klientenbetreuung',
+  'nav.group.portal': 'Klientenportal',
+  'nav.group.system': 'System',
+  'nav.clients': 'Klienten',
+  'nav.plans': 'Ernährungspläne',
+  'nav.foods': 'Lebensmittel & Rezepte',
+  'nav.clinicalLab': 'Labor & Biomarker',
+  'nav.measurements': 'Messungen',
+  'nav.consultations': 'Termine',
+  'nav.reports': 'Berichte',
+  'nav.messages': 'Nachrichten',
+  'nav.engage': 'Klientenbindung',
+  'nav.cohorts': 'Gruppenprogramme',
+  'nav.site': 'Klinik-Website',
+  'nav.requests': 'Anfragen',
+  'nav.tasks': 'Aufgaben',
+  'nav.finance': 'Finanzen',
+  'nav.billing': 'Abonnement',
+  'common.save': 'Speichern',
+  'common.cancel': 'Abbrechen',
+  'shell.dietitianPanel': 'Ernährungsberatung',
+  'shell.skipToContent': 'Zum Inhalt springen',
+};
+
+const FR: Record<string, string> = {
+  ...EN,
+  ...EN_NAV,
+  'nav.overview': 'Aperçu',
+  'nav.activity': 'Activités',
+  'nav.settings': 'Paramètres',
+  'nav.group.general': 'Général',
+  'nav.group.clients': 'Suivi des patients',
+  'nav.group.portal': 'Portail patient',
+  'nav.group.system': 'Système',
+  'nav.clients': 'Patients',
+  'nav.plans': 'Plans alimentaires',
+  'nav.foods': 'Aliments & Recettes',
+  'nav.clinicalLab': 'Analyses & Biomarqueurs',
+  'nav.measurements': 'Mesures',
+  'nav.consultations': 'Consultations',
+  'nav.reports': 'Rapports',
+  'nav.messages': 'Messages',
+  'nav.engage': 'Engagement',
+  'nav.cohorts': 'Programmes de groupe',
+  'nav.site': 'Site de la clinique',
+  'nav.requests': 'Demandes',
+  'nav.tasks': 'Tâches',
+  'nav.finance': 'Finances',
+  'nav.billing': 'Abonnement',
+  'common.save': 'Enregistrer',
+  'common.cancel': 'Annuler',
+  'shell.dietitianPanel': 'Espace diététicien',
+  'shell.skipToContent': 'Aller au contenu',
+};
+
+const ES: Record<string, string> = {
+  ...EN,
+  ...EN_NAV,
+  'nav.overview': 'Resumen',
+  'nav.activity': 'Actividad',
+  'nav.settings': 'Configuración',
+  'nav.group.general': 'General',
+  'nav.group.clients': 'Pacientes',
+  'nav.group.portal': 'Portal del paciente',
+  'nav.group.system': 'Sistema',
+  'nav.clients': 'Pacientes',
+  'nav.plans': 'Planes nutricionales',
+  'nav.foods': 'Alimentos y recetas',
+  'nav.clinicalLab': 'Laboratorio clínico',
+  'nav.measurements': 'Mediciones',
+  'nav.consultations': 'Consultas',
+  'nav.reports': 'Informes',
+  'nav.messages': 'Mensajes',
+  'nav.engage': 'Fidelización',
+  'nav.cohorts': 'Programas grupales',
+  'nav.site': 'Sitio web clínico',
+  'nav.requests': 'Solicitudes',
+  'nav.tasks': 'Tareas',
+  'nav.finance': 'Finanzas',
+  'nav.billing': 'Suscripción',
+  'common.save': 'Guardar',
+  'common.cancel': 'Cancelar',
+  'shell.dietitianPanel': 'Panel de nutrición',
+  'shell.skipToContent': 'Ir al contenido',
+};
+
+const IT: Record<string, string> = {
+  ...EN,
+  ...EN_NAV,
+  'nav.overview': 'Panoramica',
+  'nav.activity': 'Attività',
+  'nav.settings': 'Impostazioni',
+  'nav.group.general': 'Generale',
+  'nav.group.clients': 'Gestione pazienti',
+  'nav.group.portal': 'Portale pazienti',
+  'nav.group.system': 'Sistema',
+  'nav.clients': 'Pazienti',
+  'nav.plans': 'Piani alimentari',
+  'nav.foods': 'Alimenti e ricette',
+  'nav.clinicalLab': 'Analisi e biomarcatori',
+  'nav.measurements': 'Misurazioni',
+  'nav.consultations': 'Visite',
+  'nav.reports': 'Report',
+  'nav.messages': 'Messaggi',
+  'nav.engage': 'Coinvolgimento',
+  'nav.cohorts': 'Programmi di gruppo',
+  'nav.site': 'Sito della clinica',
+  'nav.requests': 'Richieste',
+  'nav.tasks': 'Attività',
+  'nav.finance': 'Finanza',
+  'nav.billing': 'Abbonamento',
+  'common.save': 'Salva',
+  'common.cancel': 'Annulla',
+  'shell.dietitianPanel': 'Area nutrizionista',
+  'shell.skipToContent': 'Vai al contenuto',
+};
+
+const NL: Record<string, string> = {
+  ...EN,
+  ...EN_NAV,
+  'nav.overview': 'Overzicht',
+  'nav.activity': 'Activiteiten',
+  'nav.settings': 'Instellingen',
+  'nav.group.general': 'Algemeen',
+  'nav.group.clients': 'Cliëntenzorg',
+  'nav.group.portal': 'Cliëntenportaal',
+  'nav.group.system': 'Systeem',
+  'nav.clients': 'Cliënten',
+  'nav.plans': 'Voedingsplannen',
+  'nav.foods': 'Voeding & Recepten',
+  'nav.clinicalLab': 'Klinisch & Biomarkers',
+  'nav.measurements': 'Metingen',
+  'nav.consultations': 'Consulten',
+  'nav.reports': 'Rapporten',
+  'nav.messages': 'Berichten',
+  'nav.engage': 'Betrokkenheid',
+  'nav.cohorts': 'Groepsprogramma’s',
+  'nav.site': 'Kliniekwebsite',
+  'nav.requests': 'Verzoeken',
+  'nav.tasks': 'Taken',
+  'nav.finance': 'Financiën',
+  'nav.billing': 'Abonnement',
+  'common.save': 'Opslaan',
+  'common.cancel': 'Annuleren',
+  'shell.dietitianPanel': 'Diëtistpaneel',
+  'shell.skipToContent': 'Naar inhoud',
+};
+
+const AR: Record<string, string> = {
+  ...EN,
+  ...EN_NAV,
+  'nav.overview': 'نظرة عامة',
+  'nav.activity': 'الأنشطة',
+  'nav.settings': 'الإعدادات',
+  'nav.group.general': 'عام',
+  'nav.group.clients': 'متابعة المراجعين',
+  'nav.group.portal': 'بوابة المراجع',
+  'nav.group.system': 'النظام',
+  'nav.aiCopilot': 'مساعد التغذية الذكي',
+  'nav.clients': 'المراجعون',
+  'nav.plans': 'الخطط الغذائية',
+  'nav.foods': 'الأطعمة والوصفات',
+  'nav.clinicalLab': 'التحاليل والمؤشرات',
+  'nav.measurements': 'القياسات',
+  'nav.consultations': 'المواعيد',
+  'nav.reports': 'التقارير',
+  'nav.crm': 'إدارة العلاقات والقوالب',
+  'nav.messages': 'الرسائل',
+  'nav.engage': 'تفاعل المراجعين',
+  'nav.cohorts': 'برامج المجموعات',
+  'nav.site': 'موقع العيادة',
+  'nav.requests': 'الطلبات',
+  'nav.tasks': 'المهام',
+  'nav.finance': 'المالية والفواتير',
+  'nav.billing': 'الاشتراك',
+  'common.save': 'حفظ',
+  'common.cancel': 'إلغاء',
+  'shell.dietitianPanel': 'لوحة أخصائي التغذية',
+  'shell.skipToContent': 'انتقل إلى المحتوى',
+  'shell.moduleGroups': 'مجموعات الوحدات',
+  'shell.expandAll': 'توسيع الكل',
+  'shell.collapseAll': 'طي الكل',
+};
+
+const DICTS: Record<SupportedLang, Record<string, string>> = {
+  tr: { ...TR, ...TR_NAV },
+  en: { ...EN, ...EN_NAV },
+  de: DE,
+  fr: FR,
+  es: ES,
+  it: IT,
+  nl: NL,
+  ar: AR,
+};
 
 @Injectable({ providedIn: 'root' })
 export class I18nStore {
@@ -151,21 +409,36 @@ export class I18nStore {
     () => LANGUAGES.find((x) => x.code === this.currentLang()) ?? LANGUAGES[0],
   );
 
+  constructor() {
+    this.applyDocumentAttrs(this.currentLang(), this.active().dir);
+  }
+
   setLanguage(lang: SupportedLang): void {
     this.currentLang.set(lang);
-    localStorage.setItem('odivon:preferred_lang', lang);
-    document.documentElement.lang = lang;
-    document.documentElement.dir = this.active().dir;
-    document.documentElement.classList.toggle('rtl', this.active().dir === 'rtl');
+    try {
+      localStorage.setItem('odivon:preferred_lang', lang);
+    } catch {}
+    this.applyDocumentAttrs(lang, this.active().dir);
   }
 
   t(key: string): string {
     return DICTS[this.currentLang()]?.[key] ?? TR[key] ?? key;
   }
 
+  private applyDocumentAttrs(lang: SupportedLang, dir: 'ltr' | 'rtl'): void {
+    if (typeof document === 'undefined') return;
+    document.documentElement.lang = lang;
+    document.documentElement.dir = dir;
+    document.documentElement.classList.toggle('rtl', dir === 'rtl');
+  }
+
   private initial(): SupportedLang {
-    const value = localStorage.getItem('odivon:preferred_lang') as SupportedLang | null;
-    return LANGUAGES.some((x) => x.code === value) ? value! : 'tr';
+    try {
+      const value = localStorage.getItem('odivon:preferred_lang') as SupportedLang | null;
+      return LANGUAGES.some((x) => x.code === value) ? value! : 'tr';
+    } catch {
+      return 'tr';
+    }
   }
 }
 

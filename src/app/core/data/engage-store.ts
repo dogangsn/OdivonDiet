@@ -113,6 +113,7 @@ export class EngageStore {
   private readonly http = inject(HttpClient, { optional: true });
   private readonly base = environment.apiBaseUrl;
   private loaded: string | null = null;
+  private reloadGeneration = 0;
 
   readonly data = signal<EngageData>(emptyData());
   readonly loading = signal(false);
@@ -175,6 +176,9 @@ export class EngageStore {
   private useWorkspace(key: string): void {
     if (key === this.loaded) return;
     this.loaded = key;
+    this.reloadGeneration++;
+    this.surveySummaryRemote.set(null);
+    this.deskRemote.set(false);
     const saved = loadWorkspacePart<Partial<EngageData>>(key, 'engage');
     const base = emptyData();
     const data = { ...base, ...(saved ?? {}), site: { ...base.site, ...(saved?.site ?? {}) } };
@@ -209,6 +213,7 @@ export class EngageStore {
   /** Loads what the signed-in user may see from MainAPI. */
   async reload(): Promise<void> {
     if (!this.remote()) return;
+    const gen = ++this.reloadGeneration;
     this.loading.set(true);
     this.error.set(null);
     try {
@@ -219,6 +224,7 @@ export class EngageStore {
             () => null,
           ),
         ]);
+        if (gen !== this.reloadGeneration) return;
         this.data.update((d) => ({
           ...d,
           mealLogs,
@@ -240,6 +246,7 @@ export class EngageStore {
           this.get<Branch[]>('/diet/branches'),
           this.get<{ ignored: string[] }>('/diet/cash-check'),
         ]);
+        if (gen !== this.reloadGeneration) return;
         const v = <T>(i: number): T | undefined =>
           settled[i].status === 'fulfilled'
             ? (settled[i] as PromiseFulfilledResult<T>).value
@@ -270,9 +277,9 @@ export class EngageStore {
         if (settled.every((s) => s.status === 'rejected')) this.error.set('Sunucuya ulaşılamadı.');
       }
     } catch {
-      this.error.set('Sunucuya ulaşılamadı.');
+      if (gen === this.reloadGeneration) this.error.set('Sunucuya ulaşılamadı.');
     } finally {
-      this.loading.set(false);
+      if (gen === this.reloadGeneration) this.loading.set(false);
     }
   }
 
@@ -485,7 +492,7 @@ export class EngageStore {
     reason: string,
   ): Promise<void> {
     if (this.remote()) {
-      const card = await this.send<LoyaltyCard>('post', `/diet/loyalty/${clientId}`, {
+      const card = await this.send<LoyaltyCard>('post', `/diet/loyalty/${encodeURIComponent(clientId)}`, {
         points,
         stamps,
         reason,
@@ -504,9 +511,12 @@ export class EngageStore {
     const card = this.loyaltyFor(clientId);
     let total = Math.max(0, card.stamps + stamps);
     let rewards = card.rewardsEarned;
-    while (total >= rules.stampsForReward) {
-      total -= rules.stampsForReward;
-      rewards++;
+    if (rules.stampsForReward > 0) {
+      const earned = Math.floor(total / rules.stampsForReward);
+      if (earned > 0) {
+        total -= earned * rules.stampsForReward;
+        rewards += earned;
+      }
     }
     const next: LoyaltyCard = {
       clientId,
@@ -623,7 +633,7 @@ export class EngageStore {
   ): Promise<void> {
     const booking = this.bookings().find((b) => b.id === bookingId);
     if (this.remote()) {
-      const saved = await this.send<Booking>('patch', `/diet/bookings/${bookingId}`, {
+      const saved = await this.send<Booking>('patch', `/diet/bookings/${encodeURIComponent(bookingId)}`, {
         status,
         ...(newClient ? { newClient } : {}),
       });
@@ -631,12 +641,13 @@ export class EngageStore {
         ...d,
         bookings: d.bookings.map((b) => (b.id === bookingId ? saved : b)),
       }));
-    } else {
-      this.update((d) => ({
-        ...d,
-        bookings: d.bookings.map((b) => (b.id === bookingId ? { ...b, status } : b)),
-      }));
+      if (status === 'confirmed') await this.diet.refresh();
+      return;
     }
+    this.update((d) => ({
+      ...d,
+      bookings: d.bookings.map((b) => (b.id === bookingId ? { ...b, status } : b)),
+    }));
     if (status !== 'confirmed' || !booking) return;
     let client = this.clientForBooking(booking);
     if (!client && newClient) {

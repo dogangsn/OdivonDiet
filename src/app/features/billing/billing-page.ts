@@ -69,11 +69,12 @@ interface Checkout {
         </section>
       }
 
-      <!-- CANLI ABONELİK, GÜN SAYACI & EKRAN KİLİDİ DOĞRULAMA PANELİ -->
-      <section
-        class="odv-card border-violet-200/80 p-4 sm:p-5 dark:border-violet-900/50"
-        aria-label="Abonelik gün sayacı ve ekran kilitleme simülatörü"
-      >
+      <!-- CANLI ABONELİK, GÜN SAYACI & EKRAN KİLİDİ DOĞRULAMA PANELİ (yalnızca demo/örnek oturum) -->
+      @if (subs.canSimulate()) {
+        <section
+          class="odv-card border-violet-200/80 p-4 sm:p-5 dark:border-violet-900/50"
+          aria-label="Abonelik gün sayacı ve ekran kilitleme simülatörü"
+        >
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div>
             <span class="odv-eyebrow text-violet-600">Canlı Test & Doğrulama</span>
@@ -146,7 +147,8 @@ interface Checkout {
             }
           </div>
         </div>
-      </section>
+        </section>
+      }
 
       @if (subs.state(); as s) {
         @if (s.expired) {
@@ -748,6 +750,7 @@ export class BillingPage {
   runScenario(
     scenario: 'trial_14' | 'trial_2' | 'expired' | 'starter_active' | 'clinic_active' | 'reset',
   ): void {
+    if (!this.subs.canSimulate()) return;
     this.subs.simulateScenario(scenario);
     if (scenario === 'expired') {
       this.notify.warning(
@@ -772,6 +775,7 @@ export class BillingPage {
   }
 
   stepDays(days: number): void {
+    if (!this.subs.canSimulate()) return;
     this.subs.advanceDays(days);
     const s = this.subs.state();
     if (!s) return;

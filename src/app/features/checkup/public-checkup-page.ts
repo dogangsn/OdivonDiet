@@ -1,6 +1,8 @@
 import { DecimalPipe } from '@angular/common';
+import { HttpClient } from '@angular/common/http';
 import { Component, computed, inject, input, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
+import { environment } from '../../../environments/environment';
 import { Notify } from '../../core/notify/notify';
 import {
   ActivityLevel,
@@ -280,6 +282,7 @@ export class PublicCheckupPage {
   readonly pkg = input<string>();
 
   private readonly ai = inject(AiNutripilotService);
+  private readonly http = inject(HttpClient, { optional: true });
   private readonly notify = inject(Notify);
 
   readonly gender = signal<Gender>('female');
@@ -349,10 +352,11 @@ export class PublicCheckupPage {
       this.notify.warning('Ad Soyad ve Telefon Zorunludur', 'Lütfen iletişim bilgilerinizi girin.');
       return;
     }
-    this.ai.submitPublicLead({
-      fullName: this.fullName(),
-      phone: this.phone(),
-      email: this.email() || `aday.${Date.now().toString().slice(-4)}@ornek.com`,
+    const payload = {
+      clinicSlug: this.clinic() || '',
+      fullName: this.fullName().trim(),
+      phone: this.phone().trim(),
+      email: this.email().trim(),
       age: this.age(),
       gender: this.gender(),
       heightCm: this.heightCm(),
@@ -360,7 +364,11 @@ export class PublicCheckupPage {
       targetWeightKg: this.targetWeightKg(),
       cravingsOrFatigue: this.cravingsOrFatigue(),
       goalLabel: this.goalLabel(),
-    });
+    };
+    this.ai.submitPublicLead(payload);
+    this.http
+      ?.post(`${environment.apiBaseUrl}/diet/public/checkup`, payload)
+      .subscribe({ error: () => {} });
     this.submitted.set(true);
     this.notify.success(
       'Raporunuz İletildi',

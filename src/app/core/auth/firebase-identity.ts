@@ -10,31 +10,40 @@ export class FirebaseIdentity {
   private app?: FirebaseApp;
   private auth?: Auth;
   private appCheck?: AppCheck;
+  private initPromise?: Promise<void>;
 
   readonly configured = Boolean(environment.firebase.apiKey);
 
   async initialize(): Promise<void> {
     if (this.app || !environment.firebase.apiKey) return;
-    const [{ initializeApp }, authMod] = await Promise.all([
-      import('firebase/app'),
-      import('firebase/auth'),
-    ]);
-    this.app = initializeApp(environment.firebase);
-    this.auth = authMod.getAuth(this.app);
-    await authMod.setPersistence(this.auth, authMod.browserLocalPersistence);
-    authMod.onAuthStateChanged(this.auth, (user) => this.user.set(user));
-    if (environment.appCheckSiteKey) {
-      const appCheckMod = await import('firebase/app-check');
-      this.appCheck = appCheckMod.initializeAppCheck(this.app, {
-        provider: new appCheckMod.ReCaptchaEnterpriseProvider(environment.appCheckSiteKey),
-        isTokenAutoRefreshEnabled: true,
-      });
-    }
+    if (this.initPromise) return this.initPromise;
+    this.initPromise = (async () => {
+      const [{ initializeApp }, authMod] = await Promise.all([
+        import('firebase/app'),
+        import('firebase/auth'),
+      ]);
+      this.app = initializeApp(environment.firebase);
+      this.auth = authMod.getAuth(this.app);
+      await authMod.setPersistence(this.auth, authMod.browserLocalPersistence);
+      authMod.onAuthStateChanged(this.auth, (user) => this.user.set(user));
+      if (environment.appCheckSiteKey) {
+        const appCheckMod = await import('firebase/app-check');
+        this.appCheck = appCheckMod.initializeAppCheck(this.app, {
+          provider: new appCheckMod.ReCaptchaEnterpriseProvider(environment.appCheckSiteKey),
+          isTokenAutoRefreshEnabled: true,
+        });
+      }
+    })().catch((err) => {
+      this.initPromise = undefined;
+      throw err;
+    });
+    return this.initPromise;
   }
 
   async idToken(): Promise<string | null> {
     if (!this.configured) return null;
     await this.initialize();
+    await this.auth?.authStateReady();
     return this.auth?.currentUser?.getIdToken() ?? null;
   }
 
@@ -45,6 +54,7 @@ export class FirebaseIdentity {
   async claims(): Promise<{ role?: string; clientId?: string }> {
     if (!this.configured) return {};
     await this.initialize();
+    await this.auth?.authStateReady();
     const user = this.auth?.currentUser;
     if (!user) return {};
     const result = await user.getIdTokenResult();

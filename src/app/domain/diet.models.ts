@@ -222,6 +222,8 @@ export interface Consultation {
   readonly adherence: number | null;
   readonly notes: string;
   readonly nextAction: string;
+  /** Optional HTTPS telehealth meeting room URL (auto-generated Jitsi or custom Zoom/Meet). */
+  readonly meetingUrl?: string;
 }
 
 export interface ActivityEntry {

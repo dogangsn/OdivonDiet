@@ -175,12 +175,23 @@ describe('FinancePage & PaymentCheckoutPage', () => {
     const payBtn = element.querySelector<HTMLButtonElement>(
       '[data-testid="complete-online-payment-btn"]',
     )!;
+    // Empty card details must be rejected
+    payBtn.click();
+    await fixture.whenStable();
+    expect(finance.paymentByToken(created.token)!.status).toBe('pending');
+
+    // Valid card details complete payment
+    const comp = fixture.componentInstance;
+    comp.cardHolder.set('Murat Yıldız');
+    comp.cardNumber.set('4543 6012 8890 1042');
+    comp.cardExpiry.set('09/29');
+    comp.cardCvv.set('482');
     payBtn.click();
     await fixture.whenStable();
 
     const updated = finance.paymentByToken(created.token)!;
     expect(updated.status).toBe('paid');
-    expect(updated.receiptNo).toContain('#FTR-2026-');
+    expect(updated.receiptNo).toContain(`#FTR-${new Date().getFullYear()}-`);
     expect(element.querySelector('[data-testid="paylink-paid-receipt"]')).not.toBeNull();
   });
 

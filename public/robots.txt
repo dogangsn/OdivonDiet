@@ -1,6 +1,13 @@
 User-agent: *
 Allow: /
 Allow: /tanitim
+Allow: /diyetisyen-programi
+Allow: /danisan-takip-programi
+Allow: /beslenme-plani-yazilimi
+Allow: /online-diyet-yazilimi
+Allow: /checkup
+Allow: /k/
+Allow: /yasal
 Allow: /login
 Allow: /register
 Allow: /portal/login
@@ -12,16 +19,21 @@ Disallow: /clinical-lab
 Disallow: /measurements
 Disallow: /consultations
 Disallow: /reports
+Disallow: /finance
+Disallow: /crm
+Disallow: /engage
+Disallow: /cohorts
+Disallow: /site
 Disallow: /messages
 Disallow: /requests
 Disallow: /tasks
 Disallow: /activity
 Disallow: /settings
 Disallow: /billing
-Disallow: /portal
+Disallow: /portal/
+Disallow: /pay/
 Disallow: /ai-copilot
 Disallow: /verify-email
 Disallow: /api/
 
 Sitemap: https://diet.odivon.com/sitemap.xml
-

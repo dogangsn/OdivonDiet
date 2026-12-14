@@ -270,8 +270,8 @@ export class AiNutripilotService {
     }
 
     // 4. BMI & WHO Kategorizasyonu
-    const heightM = heightCm / 100;
-    const bmi = parseFloat((weightKg / (heightM * heightM)).toFixed(1));
+    const heightM = heightCm > 0 ? heightCm / 100 : 0;
+    const bmi = heightM > 0 ? parseFloat((weightKg / (heightM * heightM)).toFixed(1)) : 0;
     let bmiCategory = 'Normal Ağırlık';
     let bmiTone: 'positive' | 'warning' | 'primary' | 'info' = 'positive';
 
@@ -373,11 +373,16 @@ export class AiNutripilotService {
   generateSmartMealPlan(input: MetabolicInput): MealPlanDay {
     const meta = this.calculateMetabolism(input);
     const { dietType, intolerances = [] } = input;
-    const hasLactose = intolerances.includes('Laktos') || intolerances.includes('Süt');
+    const hasLactose =
+      intolerances.includes('Laktoz') ||
+      intolerances.includes('Laktos') ||
+      intolerances.includes('Süt');
     const hasGluten = intolerances.includes('Gluten') || intolerances.includes('Çölyak');
 
     const breakfastMilk = hasLactose ? 'Laktozsuz Kefir / Badem Sütü' : 'Organik Yoğurt / Kefir';
-    const breadChoice = hasGluten ? 'Karasabun Ekmeği / Glutensiz Ekmek' : 'Siyez / Ekşi Mayalı Çavdar Ekmeği';
+    const breadChoice = hasGluten
+      ? 'Karabuğday Ekmeği / Glutensiz Ekmek'
+      : 'Siyez / Ekşi Mayalı Çavdar Ekmeği';
 
     const day: MealPlanDay = {
       title: `${input.dietType.toUpperCase()} - Günlük Klinik Beslenme Menüsü`,
@@ -1131,8 +1136,8 @@ export class AiNutripilotService {
     cravingsOrFatigue: boolean;
     goalLabel: string;
   }): LeadCandidate {
-    const hM = input.heightCm / 100;
-    const bmi = Number((input.weightKg / (hM * hM)).toFixed(1));
+    const hM = input.heightCm > 0 ? input.heightCm / 100 : 0;
+    const bmi = hM > 0 ? Number((input.weightKg / (hM * hM)).toFixed(1)) : 0;
     const agePenalty = bmi >= 30 ? 8 : bmi >= 25 ? 4 : 0;
     const symptomPenalty = input.cravingsOrFatigue ? 3 : 0;
     const metabolicAgeEstimate = Math.max(18, input.age + agePenalty + symptomPenalty);

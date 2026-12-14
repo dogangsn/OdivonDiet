@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { AuthStore } from './auth-store';
 
 export type PinLength = 4 | 6;
@@ -42,6 +42,26 @@ export class ScreenLockStore {
 
   readonly hasPin = computed(() => this.pinHash() !== null);
   readonly remainingAttempts = computed(() => Math.max(0, MAX_PIN_ATTEMPTS - this.failedAttempts()));
+
+  constructor() {
+    effect(() => {
+      const session = this.auth.session();
+      untracked(() => {
+        if (!session) {
+          this.pinHash.set(null);
+          this.locked.set(false);
+          this.failedAttempts.set(0);
+          return;
+        }
+        const cfg = this.restore();
+        this.pinHash.set(cfg.pinHash);
+        this.pinLength.set(cfg.pinLength);
+        this.locked.set(cfg.locked && cfg.pinHash !== null);
+        this.autoLockMinutes.set(cfg.autoLockMinutes);
+        this.failedAttempts.set(0);
+      });
+    });
+  }
 
   /**
    * Configures a 4-digit or 6-digit numeric PIN for clinic screen locking.
@@ -120,6 +140,11 @@ export class ScreenLockStore {
     };
   }
 
+  private storageKeyForCurrentUser(): string {
+    const email = this.auth.session()?.email?.trim().toLowerCase();
+    return email ? `${STORAGE_KEY}:${email}` : STORAGE_KEY;
+  }
+
   private persist(): void {
     const data: StoredLockConfig = {
       pinHash: this.pinHash(),
@@ -128,7 +153,7 @@ export class ScreenLockStore {
       autoLockMinutes: this.autoLockMinutes(),
     };
     try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+      localStorage.setItem(this.storageKeyForCurrentUser(), JSON.stringify(data));
     } catch {
       // ignore storage errors
     }
@@ -136,8 +161,9 @@ export class ScreenLockStore {
 
   private restore(): StoredLockConfig {
     try {
+      const key = this.storageKeyForCurrentUser();
       const parsed = JSON.parse(
-        localStorage.getItem(STORAGE_KEY) ?? 'null',
+        localStorage.getItem(key) ?? 'null',
       ) as Partial<StoredLockConfig> | null;
       if (!parsed) {
         return { pinHash: null, pinLength: 4, locked: false, autoLockMinutes: 0 };

@@ -383,7 +383,8 @@ export class FinanceStore {
 
   readonly workspace = computed(() => workspaceKeyFor(this.auth.session()));
   private loadedWorkspace: string | null = null;
-  private hydratingFromRemote = false;
+  private remoteReadyFor: string | null = null;
+  private lastHydratedState: FinancePersistedState | null = null;
 
   private readonly state = signal<FinancePersistedState>(emptyFinanceData());
 
@@ -436,7 +437,7 @@ export class FinanceStore {
       const key = this.loadedWorkspace;
       if (key && key !== SAMPLE_WORKSPACE) {
         saveWorkspacePart(key, 'finance', data);
-        if (!this.hydratingFromRemote) {
+        if (this.remoteReadyFor === key && data !== this.lastHydratedState) {
           this.pushRemoteFinance(key, data);
         }
       }
@@ -446,19 +447,23 @@ export class FinanceStore {
   useWorkspace(key: string): void {
     if (key === this.loadedWorkspace) return;
     this.loadedWorkspace = key;
+    this.remoteReadyFor = null;
+    this.lastHydratedState = null;
     if (key === SAMPLE_WORKSPACE) {
       this.state.set(createSampleFinanceSeed(untracked(this.diet.clients)));
       return;
     }
     const saved = loadWorkspacePart<FinancePersistedState>(key, 'finance') ?? emptyFinanceData();
-    this.state.set({
+    const initial: FinancePersistedState = {
       payments: Array.isArray(saved.payments) ? saved.payments : [],
       expenses: Array.isArray(saved.expenses) ? saved.expenses : [],
       packages:
         Array.isArray(saved.packages) && saved.packages.length > 0
           ? saved.packages
           : [...SERVICE_PACKAGE_PRESETS],
-    });
+    };
+    this.lastHydratedState = initial;
+    this.state.set(initial);
     this.pullRemoteFinance(key);
   }
 
@@ -777,12 +782,12 @@ export class FinanceStore {
       createdAt: today,
       dueDate: today,
       paidAt: today,
-      receiptNo: `#FTR-2026-0${docSeq}`,
+      receiptNo: `#FTR-${new Date().getFullYear()}-0${docSeq}`,
       note: input.note?.trim() || `${PAYMENT_METHOD_LABELS[input.method]} ile tahsil edildi.`,
       vatRate: input.vatRate ?? 10,
       withholdingRate: 0,
       taxDocType: docType,
-      gibDocNo: `${prefix}2026000000${docSeq}`,
+      gibDocNo: `${prefix}${new Date().getFullYear()}000000${docSeq}`,
     };
 
     this.state.update((s) => ({
@@ -809,7 +814,7 @@ export class FinanceStore {
           status: 'paid',
           method: method ?? p.method,
           paidAt: today,
-          receiptNo: p.receiptNo ?? `#FTR-2026-0${receiptSeq}`,
+          receiptNo: p.receiptNo ?? `#FTR-${new Date().getFullYear()}-0${receiptSeq}`,
         };
         return updatedRecord;
       }),
@@ -834,7 +839,8 @@ export class FinanceStore {
     const seq = 145 + this.state().payments.filter((p) => !!p.gibDocNo).length;
     const prefix =
       options.docType === 'e_smm' ? 'SMM' : options.docType === 'e_arsiv' ? 'EAR' : 'EFT';
-    const gibDocNo = `${prefix}2026000000${seq}`;
+    const year = new Date().getFullYear();
+    const gibDocNo = `${prefix}${year}000000${seq}`;
 
     this.state.update((s) => ({
       ...s,
@@ -847,7 +853,7 @@ export class FinanceStore {
           withholdingRate: options.withholdingRate,
           ...(options.taxIdOrTckn?.trim() ? { taxIdOrTckn: options.taxIdOrTckn.trim() } : {}),
           gibDocNo,
-          receiptNo: p.receiptNo ?? `#FTR-2026-0${seq}`,
+          receiptNo: p.receiptNo ?? `#FTR-${year}-0${seq}`,
         };
         return updatedRecord;
       }),
@@ -885,7 +891,7 @@ export class FinanceStore {
       date: input.date || isoDate(new Date()),
       note: input.note?.trim() || EXPENSE_CATEGORY_LABELS[input.category],
       vatRate: input.vatRate ?? 20,
-      invoiceNo: input.invoiceNo?.trim() || `GDR-2026-0${seq}`,
+      invoiceNo: input.invoiceNo?.trim() || `GDR-${new Date().getFullYear()}-0${seq}`,
       supplier: input.supplier?.trim() || EXPENSE_CATEGORY_LABELS[input.category],
     };
 
@@ -906,6 +912,12 @@ export class FinanceStore {
   }
 
   exportAccountantCsv(): string {
+    const csvCell = (val: unknown): string => {
+      let s = String(val ?? '');
+      if (/^[=+\-@\t\r]/.test(s)) s = `'${s}`;
+      return /[;"\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+    };
+
     const lines: string[] = [
       'Kayit Tipi;Tarih;Belge No / GİB ETTN;Cari / Tedarikci;TCKN / VKN;Aciklama;Belge Turu;KDV Haric Matrah (TL);KDV Orani (%);KDV Tutari (TL);Stopaj Orani (%);Stopaj Tutari (TL);Toplam Tutar (TL);Durum',
     ];
@@ -930,7 +942,9 @@ export class FinanceStore {
           brk.withholdingTl,
           p.amountTl,
           PAYMENT_STATUS_LABELS[p.status],
-        ].join(';'),
+        ]
+          .map(csvCell)
+          .join(';'),
       );
     }
 
@@ -953,7 +967,9 @@ export class FinanceStore {
           0,
           e.amountTl,
           'Kaydedildi',
-        ].join(';'),
+        ]
+          .map(csvCell)
+          .join(';'),
       );
     }
 
@@ -971,23 +987,27 @@ export class FinanceStore {
         next: (response) => {
           if (this.loadedWorkspace !== key) return;
           const remote = unwrap<FinancePersistedState | null>(response);
+          this.remoteReadyFor = key;
           // Nothing on the server yet: this browser's records become the clinic's records.
           if (!remote) {
-            this.pushRemoteFinance(key, untracked(this.state));
+            const current = untracked(this.state);
+            if (current.payments.length > 0 || current.expenses.length > 0) {
+              this.pushRemoteFinance(key, current);
+            }
             return;
           }
-          this.hydratingFromRemote = true;
-          try {
-            const nextState: FinancePersistedState = {
-              ...remote,
-              payments: Array.isArray(remote.payments) ? remote.payments : [],
-              expenses: Array.isArray(remote.expenses) ? remote.expenses : [],
-            };
-            this.state.set(nextState);
-            saveWorkspacePart(key, 'finance', nextState);
-          } finally {
-            this.hydratingFromRemote = false;
-          }
+          const nextState: FinancePersistedState = {
+            ...remote,
+            payments: Array.isArray(remote.payments) ? remote.payments : [],
+            expenses: Array.isArray(remote.expenses) ? remote.expenses : [],
+            packages:
+              Array.isArray(remote.packages) && remote.packages.length > 0
+                ? remote.packages
+                : [...SERVICE_PACKAGE_PRESETS],
+          };
+          this.lastHydratedState = nextState;
+          this.state.set(nextState);
+          saveWorkspacePart(key, 'finance', nextState);
         },
         error: () => {},
       });

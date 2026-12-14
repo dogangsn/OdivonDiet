@@ -599,7 +599,7 @@ type PhysiologicalModifier =
                           <button
                             type="button"
                             class="text-rose-500 hover:text-rose-700"
-                            (click)="store.removeMedication(med.id)"
+                            (click)="confirmRemoveMedication(med.id, med.name)"
                             [attr.aria-label]="med.name + ' ilacını kaldır'"
                           >
                             ×
@@ -678,10 +678,10 @@ type PhysiologicalModifier =
                         <button
                           type="button"
                           class="odv-icon-btn !size-8 text-slate-400 hover:text-rose-600"
-                          (click)="store.removeSupplement(sup.id)"
+                          (click)="confirmRemoveSupplement(sup.id, sup.name)"
                           [attr.aria-label]="sup.name + ' takviyesini sil'"
                         >
-                          <span class="material-symbols-rounded !text-base">delete</span>
+                          <span class="material-symbols-rounded !text-base" aria-hidden="true">delete</span>
                         </button>
                       </div>
                     }
@@ -1501,9 +1501,59 @@ export class ClinicalLabPage {
             uricAcidMgDl: latest.uricAcidMgDl ?? 5.1,
             crpMgL: latest.crpMgL ?? 1.1,
           };
+        } else {
+          this.labDraft = {
+            fastingGlucoseMgDl: 94,
+            fastingInsulinUiuMl: 9.2,
+            hba1cPct: 5.4,
+            triglyceridesMgDl: 120,
+            hdlMgDl: 55,
+            ldlMgDl: 110,
+            ferritinNgMl: 48,
+            vitaminDNgMl: 36,
+            vitaminB12PgMl: 420,
+            tshMiuL: 1.9,
+            uricAcidMgDl: 5.1,
+            crpMgL: 1.1,
+          };
         }
+        this.showLabForm.set(false);
+        this.medDraft = {
+          name: '',
+          activeIngredient: 'levothyroxine',
+          dosage: '',
+          schedule: '',
+        };
+        this.supDraft = {
+          name: '',
+          dose: '',
+          timing: 'morning_fasting',
+          clinicalReason: '',
+        };
       });
     });
+  }
+
+  async confirmRemoveMedication(id: string, name: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'İlaç kaydı silinsin mi?',
+      text: `${name} kaydı danışan protokolünden kaldırılacak.`,
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    this.store.removeMedication(id);
+  }
+
+  async confirmRemoveSupplement(id: string, name: string): Promise<void> {
+    const ok = await this.notify.confirm({
+      title: 'Takviye kaydı silinsin mi?',
+      text: `${name} protokolü danışan listesinden silinecek.`,
+      confirmText: 'Sil',
+      tone: 'danger',
+    });
+    if (!ok) return;
+    this.store.removeSupplement(id);
   }
 
   saveLab(event: Event): void {

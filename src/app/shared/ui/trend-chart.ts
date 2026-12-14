@@ -73,7 +73,7 @@ const PAD = { top: 16, right: 16, bottom: 28, left: 40 };
           stroke-linecap="round"
           stroke-linejoin="round"
         />
-        @for (dot of geometry().dots; track dot.x; let last = $last) {
+        @for (dot of geometry().dots; track $index; let last = $last) {
           <circle
             [attr.cx]="dot.x"
             [attr.cy]="dot.y"
@@ -115,7 +115,12 @@ export class TrendChart {
   });
 
   readonly geometry = computed(() => {
-    const pts = this.points();
+    const pts = this.points().filter(
+      (p) => Number.isFinite(p.value) && Number.isFinite(new Date(p.date).getTime()),
+    );
+    if (!pts.length) {
+      return { dots: [], line: '', area: '', yTicks: [], targetY: null };
+    }
     const target = this.target();
     const values = pts.map((p) => p.value).concat(target ?? []);
     let min = Math.min(...values);
