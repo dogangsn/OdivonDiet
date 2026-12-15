@@ -3,6 +3,7 @@ import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/rou
 import { AuthStore } from '../core/auth/auth-store';
 import { PinLength, ScreenLockStore } from '../core/auth/screen-lock.store';
 import { ReferralStore } from '../core/billing/referral-store';
+import { PartnerClaim } from '../core/billing/partner-claim';
 import { Notify } from '../core/notify/notify';
 import { SubscriptionStore } from '../core/billing/subscription-store';
 import { DietStore } from '../core/data/diet-store';
@@ -699,6 +700,7 @@ export class AppShell {
   private readonly engage = inject(EngageStore);
   private readonly router = inject(Router);
   private readonly referrals = inject(ReferralStore);
+  private readonly partnerClaim = inject(PartnerClaim);
   private readonly notify = inject(Notify);
   private readonly navStorageKey = 'odivon:nav-collapsed';
   readonly mobileOpen = signal(false);
@@ -764,14 +766,21 @@ export class AppShell {
 
   constructor() {
     this.i18n.setLanguage(this.i18n.currentLang());
-    void this.referrals.claimPending().then((claimed) => {
-      if (claimed) {
-        this.notify.success(
-          'Davetiniz işlendi',
-          'Meslektaşınızın davetiyle deneme süreniz 30 güne uzatıldı.',
-        );
-      }
-    });
+    void this.referrals
+      .claimPending()
+      .then((claimed) => {
+        if (claimed) {
+          this.notify.success(
+            'Davetiniz işlendi',
+            'Meslektaşınızın davetiyle deneme süreniz 30 güne uzatıldı.',
+          );
+        }
+      })
+      // A partner code goes after the clinic invitation: MainAPI keeps one of the two.
+      .then(() => this.partnerClaim.claimPending())
+      .then((claimed) => {
+        if (claimed) this.notify.success('Partner kodu işlendi', 'Kliniğiniz Odivon iş ortağınızla eşleştirildi.');
+      });
   }
 
   badge(path: string): number {

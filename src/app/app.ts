@@ -4,6 +4,7 @@ import { NgxSonnerToaster, toast } from 'ngx-sonner';
 import { SeoService } from './core/seo/seo';
 import { ThemeStore } from './core/theme/theme-store';
 import { VersionStore } from './core/version/version-store';
+import { capturePartnerFromUrl } from './core/billing/partner-claim';
 import { ConfirmHost } from './shared/ui/confirm-host';
 import { CookieBanner } from './shared/ui/cookie-banner';
 import { UpdatePrompt } from './shared/ui/update-prompt';
@@ -33,6 +34,8 @@ export class App {
   readonly theme = inject(ThemeStore);
 
   constructor() {
+    // Odivon partner link (odivon.com → diet.odivon.com/?partner=CODE): kept until the first login.
+    if (typeof window !== 'undefined') capturePartnerFromUrl(window.location.search);
     inject(SeoService).start();
     this.version.start();
     const updatedTo = this.version.justUpdated();

@@ -4,6 +4,7 @@ import { email, FormField, form, minLength, required, submit } from '@angular/fo
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { recordLegalAcceptance } from '../legal/legal-acceptance';
 import { capturePendingRef, pendingRef } from '../../core/billing/referral-store';
+import { pendingPartner, setPendingPartner } from '../../core/billing/partner-claim';
 import {
   AuthStore,
   EmailNotVerifiedError,
@@ -699,6 +700,22 @@ const MEMBER_PROFILES: readonly DemoMemberProfile[] = [
                 </label>
 
                 @if (isRegister) {
+                  <label class="block">
+                    <span class="odv-label">Partner kodu <span class="font-normal text-slate-500 dark:text-slate-400">(isteğe bağlı)</span></span>
+                    <input
+                      class="odv-input !py-2.5 uppercase"
+                      name="partnerCode"
+                      autocomplete="off"
+                      maxlength="16"
+                      placeholder="Örn. PK7M2QXA"
+                      aria-describedby="partner-code-hint"
+                      [value]="partnerCode()"
+                      (change)="setPartnerCode($any($event.target).value)"
+                    />
+                    <span id="partner-code-hint" class="mt-1 block text-xs text-slate-500 dark:text-slate-400">
+                      Sizi bir Odivon iş ortağı yönlendirdiyse kodunu yazın.
+                    </span>
+                  </label>
                   <label class="flex items-start gap-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">
                     <input
                       type="checkbox"
@@ -807,6 +824,8 @@ export class AuthPage {
   readonly acceptTerms = signal(false);
   /** Came from a colleague's referral link: 30-day trial instead of 14. */
   readonly refCode = signal('');
+  /** Odivon partner code: from an odivon.com partner link or typed here (optional). */
+  readonly partnerCode = signal(pendingPartner()?.code ?? '');
 
   readonly specialistProfiles = SPECIALIST_PROFILES;
   readonly memberProfiles = MEMBER_PROFILES;
@@ -854,6 +873,12 @@ export class AuthPage {
     inject(DestroyRef).onDestroy(() => clearInterval(timer));
     const oobCode = params.get('oobCode');
     if (oobCode && params.get('mode') !== 'resetPassword') void this.applyLink(oobCode);
+  }
+
+  setPartnerCode(value: string): void {
+    const link = pendingPartner();
+    const source = link?.source === 'link' && link.code === value.toUpperCase().replace(/[^A-Z0-9]/g, '') ? 'link' : 'code';
+    this.partnerCode.set(setPendingPartner(value, source));
   }
 
   private tickResend(): void {
