@@ -4,21 +4,7 @@
   <meta charset="utf-8">
   <!-- Google tag (gtag.js) -->
   <script async src="https://www.googletagmanager.com/gtag/js?id=G-L78SNN97WM"></script>
-  <script>
-    window.dataLayer = window.dataLayer || [];
-    function gtag(){dataLayer.push(arguments);}
-    // KVKK: analytics cookies only after consent (Consent Mode v2; the cookie banner updates this).
-    var odvConsent = null;
-    try { odvConsent = localStorage.getItem('odivon:cookie-consent'); } catch (e) {}
-    gtag('consent', 'default', {
-      ad_storage: 'denied',
-      ad_user_data: 'denied',
-      ad_personalization: 'denied',
-      analytics_storage: odvConsent === 'all' ? 'granted' : 'denied'
-    });
-    gtag('js', new Date());
-    gtag('config', 'G-L78SNN97WM');
-  </script>
+  <script src="/gtag-init.js"></script>
   <title>OdivonDiet · Diyetisyen Yazılımı, Danışan Takibi & Beslenme Planı</title>
   <base href="/">
   <meta name="viewport" content="width=device-width, initial-scale=1">
