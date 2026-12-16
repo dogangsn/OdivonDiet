@@ -701,7 +701,7 @@ const MEMBER_PROFILES: readonly DemoMemberProfile[] = [
 
                 @if (isRegister) {
                   <label class="block">
-                    <span class="odv-label">Partner kodu <span class="font-normal text-slate-500 dark:text-slate-400">(isteğe bağlı)</span></span>
+                    <span class="odv-label">Satış ortağı kodu <span class="font-normal text-slate-500 dark:text-slate-400">(isteğe bağlı)</span></span>
                     <input
                       class="odv-input !py-2.5 uppercase"
                       name="partnerCode"
@@ -713,7 +713,7 @@ const MEMBER_PROFILES: readonly DemoMemberProfile[] = [
                       (change)="setPartnerCode($any($event.target).value)"
                     />
                     <span id="partner-code-hint" class="mt-1 block text-xs text-slate-500 dark:text-slate-400">
-                      Sizi bir Odivon iş ortağı yönlendirdiyse kodunu yazın.
+                      Sizi bir Odivon satış ortağı yönlendirdiyse kodunu yazın.
                     </span>
                   </label>
                   <label class="flex items-start gap-2 text-xs leading-relaxed text-slate-600 dark:text-slate-400">

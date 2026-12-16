@@ -779,7 +779,7 @@ export class AppShell {
       // A partner code goes after the clinic invitation: MainAPI keeps one of the two.
       .then(() => this.partnerClaim.claimPending())
       .then((claimed) => {
-        if (claimed) this.notify.success('Partner kodu işlendi', 'Kliniğiniz Odivon iş ortağınızla eşleştirildi.');
+        if (claimed) this.notify.success('Satış ortağı kodu işlendi', 'Kliniğiniz Odivon satış ortağınızla eşleştirildi.');
       });
   }
 
