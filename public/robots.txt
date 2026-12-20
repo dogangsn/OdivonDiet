@@ -1,5 +1,6 @@
 User-agent: *
 Allow: /
+Allow: /sitemap.xml
 Allow: /tanitim
 Allow: /diyetisyen-programi
 Allow: /danisan-takip-programi
@@ -23,7 +24,8 @@ Disallow: /finance
 Disallow: /crm
 Disallow: /engage
 Disallow: /cohorts
-Disallow: /site
+Disallow: /site/
+Disallow: /site$
 Disallow: /messages
 Disallow: /requests
 Disallow: /tasks
