@@ -18,10 +18,11 @@ import { QuickActionHost } from '../features/forms/quick-action-host';
 import { QuickActions } from '../features/forms/quick-actions';
 import { Avatar } from '../shared/ui/avatar';
 import { VersionBadge } from '../shared/ui/version-badge';
+import { NotificationBell } from '../shared/ui/notification-bell';
 
 @Component({
   selector: 'app-shell',
-  imports: [RouterLink, RouterLinkActive, RouterOutlet, Avatar, QuickActionHost, VersionBadge, TranslatePipe],
+  imports: [RouterLink, RouterLinkActive, RouterOutlet, Avatar, QuickActionHost, VersionBadge, NotificationBell, TranslatePipe],
   host: {
     '(window:keydown)': 'onGlobalKeydown($event)',
   },
@@ -275,6 +276,7 @@ import { VersionBadge } from '../shared/ui/version-badge';
 
             <!-- Canlı Mesaj & Talep Bildirim Kısa Yolları -->
             <div class="flex items-center gap-1 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-1 dark:border-slate-800 dark:bg-slate-800/60">
+              <odv-notification-bell />
               <a
                 routerLink="/messages"
                 class="relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-bold text-slate-600 transition hover:bg-white hover:text-violet-700 hover:shadow-2xs dark:text-slate-300 dark:hover:bg-slate-900 dark:hover:text-violet-300"
@@ -296,7 +298,7 @@ import { VersionBadge } from '../shared/ui/version-badge';
                 aria-label="Danışan talepleri"
                 title="Randevu ve plan talepleri"
               >
-                <span class="material-symbols-rounded !text-[18px]" aria-hidden="true">notifications</span>
+                <span class="material-symbols-rounded !text-[18px]" aria-hidden="true">assignment</span>
                 <span class="hidden xl:inline">Talepler</span>
                 @if (badge('/requests'); as reqCount) {
                   <span class="tabular rounded-full bg-amber-500 px-1.5 py-0.2 text-[10px] font-extrabold text-white">
